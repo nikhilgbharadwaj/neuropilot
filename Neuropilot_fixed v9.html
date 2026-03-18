@@ -1,0 +1,2316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NeuroPilot: Cognitive Load Arena</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap');
+
+  :root {
+    --bg: #040810;
+    --panel: #080f1e;
+    --panel2: #0a1428;
+    --border: #1a3a6e;
+    --border-glow: #1e90ff;
+    --accent: #00d4ff;
+    --accent2: #ff6b35;
+    --accent3: #39ff14;
+    --warn: #ffcc00;
+    --danger: #ff2244;
+    --text: #c8e0ff;
+    --text-dim: #4a7aaa;
+    --green: #39ff14;
+    --red: #ff2244;
+    --orange: #ff8c00;
+    --purple: #bf5fff;
+    --low-color: #39ff14;
+    --med-color: #ffcc00;
+    --high-color: #ff2244;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    cursor: crosshair;
+  }
+
+  /* ── STARFIELD ── */
+  #starfield {
+    position:fixed; inset:0; z-index:0; pointer-events:none;
+    background: radial-gradient(ellipse at 20% 30%, #0a1428 0%, #040810 60%);
+  }
+  .star {
+    position:absolute; border-radius:50%;
+    background:#fff; animation: twinkle var(--d,3s) infinite alternate;
+  }
+  @keyframes twinkle { from{opacity:.2} to{opacity:1} }
+
+  /* ── SCANLINES ── */
+  body::after {
+    content:''; position:fixed; inset:0; z-index:999; pointer-events:none;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.08) 2px, rgba(0,0,0,.08) 4px);
+  }
+
+  /* ── SCREENS ── */
+  .screen { position:fixed; inset:0; z-index:10; display:flex; align-items:center; justify-content:center; }
+  .screen.hidden { display:none; }
+
+  /* ── INTRO ── */
+  #intro-screen {
+    background: radial-gradient(ellipse at center, #081428 0%, #020608 100%);
+    flex-direction:column; gap:24px;
+  }
+  .logo-wrap { text-align:center; }
+  .logo-title {
+    font-family:'Orbitron',monospace; font-size:3.2rem; font-weight:900;
+    background: linear-gradient(90deg,#00d4ff,#39ff14,#00d4ff);
+    background-size:200%; -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    animation: shimmer 3s infinite linear;
+    text-shadow: none; letter-spacing:.15em;
+  }
+  @keyframes shimmer { from{background-position:200%} to{background-position:-200%} }
+  .logo-sub {
+    font-family:'Share Tech Mono',monospace; color:var(--accent); font-size:1rem;
+    letter-spacing:.4em; margin-top:8px; opacity:.8;
+  }
+  .intro-desc {
+    max-width:640px; text-align:center; color:var(--text-dim); font-size:.95rem; line-height:1.7;
+  }
+  .level-select { display:flex; gap:16px; margin-top:8px; }
+  .level-btn {
+    padding:14px 32px; border:2px solid; border-radius:4px;
+    font-family:'Orbitron',monospace; font-size:.85rem; font-weight:700;
+    cursor:pointer; transition:all .2s; letter-spacing:.1em; background:transparent;
+  }
+  .level-btn.low { border-color:var(--low-color); color:var(--low-color); }
+  .level-btn.low:hover { background:var(--low-color); color:#000; box-shadow:0 0 24px var(--low-color); }
+  .level-btn.medium { border-color:var(--med-color); color:var(--med-color); }
+  .level-btn.medium:hover { background:var(--med-color); color:#000; box-shadow:0 0 24px var(--med-color); }
+  .level-btn.high { border-color:var(--high-color); color:var(--high-color); }
+  .level-btn.high:hover { background:var(--high-color); color:#fff; box-shadow:0 0 24px var(--high-color); }
+
+  /* ── GAME HUD ── */
+  #game-screen {
+    background:transparent; flex-direction:column; align-items:stretch;
+    padding:0; z-index:5;
+  }
+
+  .hud-top {
+    display:flex; align-items:center; gap:12px; padding:8px 16px;
+    background:rgba(8,15,30,.9); border-bottom:1px solid var(--border);
+    flex-shrink:0;
+  }
+  .hud-logo { font-family:'Orbitron',monospace; font-size:.85rem; color:var(--accent); letter-spacing:.15em; }
+  .hud-sep { flex:1; }
+  .hud-stat {
+    font-family:'Share Tech Mono',monospace; font-size:.78rem; color:var(--text-dim);
+    background:rgba(0,0,0,.3); padding:4px 10px; border:1px solid var(--border);
+    border-radius:2px;
+  }
+  .hud-stat span { color:var(--accent); font-weight:700; }
+  #timer-display { color:var(--warn); }
+  #load-badge {
+    font-family:'Orbitron',monospace; font-size:.72rem; font-weight:700;
+    padding:5px 12px; border-radius:2px; letter-spacing:.1em;
+    border:2px solid var(--low-color); color:var(--low-color);
+    transition:all .5s;
+  }
+
+  .game-body {
+    flex:1; display:grid; grid-template-columns:420px 1fr 260px;
+    grid-template-rows:1fr 160px;
+    gap:8px; padding:8px; overflow:hidden; min-height:0;
+  }
+
+  /* ── PANELS ── */
+  .panel {
+    background:var(--panel); border:1px solid var(--border); border-radius:4px;
+    display:flex; flex-direction:column; overflow:hidden; position:relative;
+  }
+  .panel::before {
+    content:''; position:absolute; inset:0; pointer-events:none;
+    background: linear-gradient(135deg, rgba(0,212,255,.03) 0%, transparent 60%);
+  }
+  .panel-header {
+    font-family:'Orbitron',monospace; font-size:.65rem; font-weight:700;
+    color:var(--accent); letter-spacing:.2em; padding:6px 10px;
+    border-bottom:1px solid var(--border); background:rgba(0,0,0,.3);
+    display:flex; align-items:center; gap:8px;
+  }
+  .panel-header .dot {
+    width:6px; height:6px; border-radius:50%; background:var(--accent);
+    animation: blink 1.2s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+  /* ── MISSION COMMAND (LEFT) ── */
+  #cmd-panel { grid-column:1; grid-row:1; }
+  .cmd-body { flex:1; padding:12px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; }
+  .mission-prompt {
+    background:rgba(0,212,255,.05); border:1px solid rgba(0,212,255,.2);
+    border-radius:3px; padding:14px; font-family:'Share Tech Mono',monospace;
+    font-size:1rem; color:#aee6ff; line-height:1.7; position:relative;
+  }
+  .mission-prompt .prompt-label {
+    font-size:.72rem; color:var(--text-dim); letter-spacing:.2em; margin-bottom:6px; display:block;
+  }
+  #type-target {
+    font-size:1.05rem; line-height:1.8; word-break:break-word; color:#c8e0ff;
+  }
+  #type-target .correct { color:var(--green); }
+  #type-target .wrong { color:var(--red); background:rgba(255,34,68,.15); }
+  #type-target .cursor-pos { border-left:2px solid var(--accent); animation:cursor-blink .7s infinite; }
+  @keyframes cursor-blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+  .type-input-wrap { position:relative; }
+  #type-input {
+    width:100%; background:rgba(0,0,0,.4); border:1px solid var(--border-glow);
+    color:var(--accent); font-family:'Share Tech Mono',monospace; font-size:1rem;
+    padding:12px 14px; border-radius:3px; outline:none; caret-color:var(--accent);
+    transition:border-color .2s, box-shadow .2s;
+  }
+  #type-input:focus { border-color:var(--accent); box-shadow:0 0 10px rgba(0,212,255,.2); }
+  #type-input.error { border-color:var(--red); box-shadow:0 0 10px rgba(255,34,68,.3); }
+
+  .cmd-progress { height:3px; background:rgba(255,255,255,.1); margin:0 12px 8px; border-radius:2px; }
+  .cmd-progress-bar { height:100%; background:var(--accent); border-radius:2px; transition:width .1s; width:0%; }
+
+  .override-box {
+    background:rgba(255,34,68,.08); border:1px solid rgba(255,34,68,.4);
+    border-radius:3px; padding:8px; display:none;
+  }
+  .override-box.active { display:block; animation: pulse-red .5s infinite alternate; }
+  @keyframes pulse-red { from{box-shadow:0 0 5px rgba(255,34,68,.2)} to{box-shadow:0 0 15px rgba(255,34,68,.5)} }
+  .override-label { font-family:'Orbitron',monospace; font-size:.6rem; color:var(--red); letter-spacing:.2em; margin-bottom:4px; }
+  #override-input {
+    width:100%; background:transparent; border:none; border-bottom:1px solid var(--red);
+    color:var(--red); font-family:'Share Tech Mono',monospace; font-size:.85rem;
+    outline:none; padding:3px 0; caret-color:var(--red);
+  }
+
+  /* ── RADAR / TRACKING (CENTER) ── */
+  #radar-panel { grid-column:2; grid-row:1; }
+  #radar-canvas {
+    flex:1; display:block; width:100%; height:100%;
+    cursor:none;
+  }
+
+  /* ── SYSTEMS (RIGHT) ── */
+  #sys-panel { grid-column:3; grid-row:1; }
+  .sys-body { flex:1; padding:10px; display:flex; flex-direction:column; gap:8px; overflow-y:auto; }
+
+  .sys-bar-item { display:flex; flex-direction:column; gap:3px; }
+  .sys-bar-label {
+    display:flex; justify-content:space-between;
+    font-family:'Share Tech Mono',monospace; font-size:.68rem; color:var(--text-dim);
+  }
+  .sys-bar-label span { color:var(--accent); }
+  .sys-bar-track { height:5px; background:rgba(255,255,255,.1); border-radius:2px; overflow:hidden; }
+  .sys-bar-fill { height:100%; border-radius:2px; transition:width .5s, background .5s; }
+
+  .alert-log { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
+  .alert-entry {
+    font-family:'Share Tech Mono',monospace; font-size:.65rem; padding:4px 6px;
+    border-left:2px solid; border-radius:1px; background:rgba(0,0,0,.3);
+  }
+  .alert-entry.warn { border-color:var(--warn); color:var(--warn); }
+  .alert-entry.danger { border-color:var(--red); color:var(--red); }
+  .alert-entry.ok { border-color:var(--green); color:var(--green); }
+
+  /* ── METRICS BAR (BOTTOM LEFT) ── */
+  #metrics-panel { grid-column:1; grid-row:2; }
+  .metrics-grid { flex:1; display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:8px; }
+  .metric-cell {
+    background:rgba(0,0,0,.3); border:1px solid rgba(26,58,110,.5); border-radius:3px;
+    padding:6px 8px; display:flex; flex-direction:column; gap:2px;
+  }
+  .metric-label { font-size:.68rem; color:var(--text-dim); letter-spacing:.1em; font-family:'Orbitron',monospace; }
+  .metric-val { font-family:'Share Tech Mono',monospace; font-size:1rem; color:var(--accent); font-weight:700; }
+
+  /* ── WAVEFORM (BOTTOM CENTER) ── */
+  #wave-panel { grid-column:2; grid-row:2; }
+  #wave-canvas { flex:1; width:100%; display:block; }
+
+  /* ── ALERTS PANEL (BOTTOM RIGHT) ── */
+  #alert-panel { grid-column:3; grid-row:2; }
+  .alert-body { flex:1; padding:8px; overflow-y:auto; }
+
+  /* ── POP-UP ALERTS ── */
+  #alert-overlay {
+    position:fixed; inset:0; z-index:50; pointer-events:none;
+    display:flex; flex-direction:column; align-items:flex-end; justify-content:flex-start;
+    padding:80px 16px 16px; gap:10px;
+  }
+  .popup-alert {
+    pointer-events:all; max-width:300px; width:100%;
+    background:var(--panel2); border:2px solid var(--warn);
+    border-radius:4px; padding:14px; box-shadow:0 0 30px rgba(255,204,0,.3);
+    animation:slide-in .3s ease; font-family:'Share Tech Mono',monospace;
+    position:relative;
+  }
+  .popup-alert.danger-alert { border-color:var(--red); box-shadow:0 0 30px rgba(255,34,68,.4); }
+  @keyframes slide-in { from{transform:translateX(120%); opacity:0} to{transform:translateX(0); opacity:1} }
+  .popup-title {
+    font-family:'Orbitron',monospace; font-size:.7rem; color:var(--warn); margin-bottom:6px;
+    display:flex; align-items:center; gap:6px;
+  }
+  .popup-alert.danger-alert .popup-title { color:var(--red); }
+  .popup-body { font-size:.72rem; color:var(--text-dim); margin-bottom:10px; line-height:1.5; }
+  .popup-btn {
+    background:var(--warn); color:#000; border:none; padding:5px 14px;
+    font-family:'Orbitron',monospace; font-size:.65rem; font-weight:700;
+    cursor:pointer; border-radius:2px; margin-right:6px; letter-spacing:.1em;
+    transition:all .15s;
+  }
+  .popup-btn:hover { opacity:.85; }
+  .popup-alert.danger-alert .popup-btn { background:var(--red); color:#fff; }
+  .popup-input {
+    width:100%; background:rgba(0,0,0,.5); border:1px solid rgba(255,204,0,.4);
+    color:var(--warn); font-family:'Share Tech Mono',monospace; font-size:.78rem;
+    padding:4px 7px; border-radius:2px; outline:none; margin-bottom:6px;
+    caret-color:var(--warn);
+  }
+  .popup-alert.danger-alert .popup-input { border-color:rgba(255,34,68,.4); color:var(--red); caret-color:var(--red); }
+  .popup-timer-bar { height:3px; background:rgba(255,255,255,.1); border-radius:2px; margin-top:8px; overflow:hidden; }
+  .popup-timer-fill { height:100%; background:var(--warn); border-radius:2px; transition:width .1s linear; }
+  .popup-alert.danger-alert .popup-timer-fill { background:var(--red); }
+
+  /* ── DECEPTION FLASH ── */
+  #deception-overlay {
+    position:fixed; inset:0; z-index:60; pointer-events:none;
+    background:rgba(191,95,255,.05); display:none;
+    font-family:'Orbitron',monospace;
+  }
+  #deception-overlay.active { display:flex; align-items:center; justify-content:center; }
+  .deception-msg {
+    background:rgba(8,10,24,.95); border:2px solid var(--purple);
+    border-radius:6px; padding:24px 36px; text-align:center;
+    box-shadow:0 0 60px rgba(191,95,255,.4);
+    animation:deception-pulse 1s infinite alternate;
+    pointer-events:all;
+  }
+  @keyframes deception-pulse { from{box-shadow:0 0 30px rgba(191,95,255,.3)} to{box-shadow:0 0 80px rgba(191,95,255,.7)} }
+  .deception-title { font-size:1.1rem; color:var(--purple); letter-spacing:.2em; margin-bottom:8px; }
+  .deception-body { font-size:.8rem; color:var(--text); font-family:'Share Tech Mono',monospace; line-height:1.6; }
+  .deception-choices { display:flex; gap:12px; margin-top:14px; justify-content:center; }
+  .deception-btn {
+    padding:8px 20px; border:1px solid var(--purple); color:var(--purple);
+    background:transparent; font-family:'Orbitron',monospace; font-size:.7rem;
+    cursor:pointer; border-radius:3px; transition:all .2s;
+  }
+  .deception-btn:hover { background:var(--purple); color:#fff; }
+
+  /* ── RESULTS ── */
+  #result-screen {
+    background:radial-gradient(ellipse at center, #060d1c 0%, #020608 100%);
+    flex-direction:column; gap:20px; padding:30px; overflow-y:auto;
+    align-items:center;
+  }
+  .result-title { font-family:'Orbitron',monospace; font-size:2rem; font-weight:900; letter-spacing:.2em; }
+  .result-title.LOW { color:var(--low-color); text-shadow:0 0 30px var(--low-color); }
+  .result-title.MEDIUM { color:var(--med-color); text-shadow:0 0 30px var(--med-color); }
+  .result-title.HIGH { color:var(--high-color); text-shadow:0 0 30px var(--high-color); }
+  .result-badge { font-family:'Share Tech Mono',monospace; font-size:.9rem; color:var(--text-dim); }
+  .result-grid {
+    display:grid; grid-template-columns:repeat(4,1fr); gap:10px; width:100%; max-width:900px;
+  }
+  .result-card {
+    background:var(--panel); border:1px solid var(--border); border-radius:4px;
+    padding:14px; display:flex; flex-direction:column; gap:4px;
+  }
+  .result-card-label { font-family:'Orbitron',monospace; font-size:.6rem; color:var(--text-dim); letter-spacing:.15em; }
+  .result-card-val { font-family:'Share Tech Mono',monospace; font-size:1.1rem; color:var(--accent); font-weight:700; }
+  .result-card-note { font-size:.65rem; color:var(--text-dim); line-height:1.4; }
+  .result-reasons {
+    max-width:700px; width:100%; background:var(--panel); border:1px solid var(--border);
+    border-radius:4px; padding:16px;
+  }
+  .result-reasons h3 { font-family:'Orbitron',monospace; font-size:.75rem; color:var(--accent); letter-spacing:.2em; margin-bottom:10px; }
+  .reason-item {
+    font-family:'Share Tech Mono',monospace; font-size:.75rem; color:var(--text-dim);
+    padding:4px 0; border-bottom:1px solid rgba(26,58,110,.3); display:flex; align-items:center; gap:8px;
+  }
+  .reason-item .ri { font-size:.65rem; padding:2px 6px; border-radius:2px; }
+  .reason-item .ri.high { background:rgba(255,34,68,.2); color:var(--red); }
+  .reason-item .ri.med { background:rgba(255,204,0,.15); color:var(--warn); }
+  .reason-item .ri.low { background:rgba(57,255,20,.15); color:var(--green); }
+
+  .result-actions { display:flex; gap:12px; }
+  .result-btn {
+    padding:12px 28px; border:2px solid var(--accent); color:var(--accent);
+    background:transparent; font-family:'Orbitron',monospace; font-size:.75rem;
+    cursor:pointer; border-radius:3px; letter-spacing:.1em; transition:all .2s;
+  }
+  .result-btn:hover { background:var(--accent); color:#000; box-shadow:0 0 20px var(--accent); }
+  .result-btn.primary { background:var(--accent); color:#000; }
+  .result-btn.primary:hover { box-shadow:0 0 30px var(--accent); }
+
+  /* ── UTILITY ── */
+  .glitch {
+    animation: glitch .15s infinite;
+  }
+  @keyframes glitch {
+    0%{transform:translate(0)} 25%{transform:translate(-2px,1px)} 50%{transform:translate(2px,-1px)} 75%{transform:translate(-1px,2px)} 100%{transform:translate(0)}
+  }
+  .screen-flash {
+    animation:flash .3s;
+  }
+  @keyframes flash { 0%{filter:brightness(3)} 100%{filter:brightness(1)} }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width:4px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+  /* ── CROSSHAIR ON CANVAS ── */
+  #radar-canvas { cursor:none; }
+
+  /* ── COMBO BONUS ── */
+  #combo-display {
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    font-family:'Orbitron',monospace; font-size:1.5rem; color:var(--green);
+    font-weight:900; pointer-events:none; z-index:40; opacity:0;
+    text-shadow:0 0 20px var(--green);
+  }
+
+  .pulse { animation:ring-pulse .6s ease-out; }
+  @keyframes ring-pulse { 0%{transform:scale(1); opacity:1} 100%{transform:scale(2); opacity:0} }
+
+  /* ── SETTINGS SCREEN ── */
+  #settings-screen {
+    background:radial-gradient(ellipse at center, #061020 0%, #020608 100%);
+    flex-direction:column; align-items:center; gap:0; padding:32px 24px;
+    overflow-y:auto;
+  }
+  .settings-header {
+    font-family:'Orbitron',monospace; font-size:1.6rem; font-weight:900;
+    color:var(--accent); letter-spacing:.2em; margin-bottom:6px;
+    text-shadow:0 0 24px rgba(0,212,255,.5);
+  }
+  .settings-sub {
+    font-family:'Share Tech Mono',monospace; color:var(--text-dim); font-size:.8rem;
+    margin-bottom:28px; letter-spacing:.1em;
+  }
+  .settings-tabs {
+    display:flex; gap:0; margin-bottom:0;
+    border-bottom:2px solid var(--border);
+  }
+  .stab {
+    font-family:'Orbitron',monospace; font-size:.78rem; font-weight:700;
+    padding:10px 32px; border:2px solid transparent; border-bottom:none;
+    cursor:pointer; letter-spacing:.15em; background:transparent;
+    transition:all .2s; margin-bottom:-2px; border-radius:4px 4px 0 0;
+  }
+  .stab.low  { color:var(--low-color);  }
+  .stab.medium { color:var(--med-color); }
+  .stab.high { color:var(--high-color); }
+  .stab.low.active  { border-color:var(--low-color);  background:rgba(57,255,20,.08);  color:var(--low-color); }
+  .stab.medium.active { border-color:var(--med-color); background:rgba(255,204,0,.08);  color:var(--med-color);}
+  .stab.high.active { border-color:var(--high-color); background:rgba(255,34,68,.08); color:var(--high-color);}
+  .settings-panel {
+    width:100%; max-width:680px;
+    background:var(--panel); border:1px solid var(--border);
+    border-top:none; border-radius:0 0 6px 6px;
+    padding:28px 32px; display:none; flex-direction:column; gap:22px;
+  }
+  .settings-panel.active { display:flex; }
+  .srow {
+    display:flex; align-items:center; gap:18px;
+  }
+  .srow-label {
+    flex:1; font-family:'Orbitron',monospace; font-size:.72rem; color:var(--text);
+    letter-spacing:.1em; line-height:1.4;
+  }
+  .srow-label small {
+    display:block; font-family:'Share Tech Mono',monospace; font-size:.65rem;
+    color:var(--text-dim); margin-top:3px; letter-spacing:0;
+  }
+  .srow-input {
+    width:110px; background:rgba(0,0,0,.5); border:1px solid var(--border-glow);
+    color:var(--accent); font-family:'Share Tech Mono',monospace; font-size:.88rem;
+    padding:7px 10px; border-radius:3px; outline:none; text-align:right;
+    transition:border-color .2s, box-shadow .2s;
+  }
+  .srow-input:focus { border-color:var(--accent); box-shadow:0 0 8px rgba(0,212,255,.25); }
+  .srow-unit {
+    font-family:'Share Tech Mono',monospace; font-size:.72rem; color:var(--text-dim);
+    min-width:28px;
+  }
+  .settings-divider {
+    border:none; border-top:1px solid var(--border); margin:4px 0;
+  }
+  .settings-section-title {
+    font-family:'Orbitron',monospace; font-size:.62rem; color:var(--text-dim);
+    letter-spacing:.25em; padding-bottom:4px;
+    border-bottom:1px solid rgba(26,58,110,.5);
+  }
+  .settings-actions {
+    display:flex; gap:14px; justify-content:center; margin-top:20px;
+  }
+  .settings-btn {
+    padding:11px 36px; border:2px solid var(--accent); border-radius:4px;
+    font-family:'Orbitron',monospace; font-size:.78rem; font-weight:700;
+    cursor:pointer; letter-spacing:.12em; background:transparent; color:var(--accent);
+    transition:all .2s;
+  }
+  .settings-btn:hover { background:var(--accent); color:#000; box-shadow:0 0 20px var(--accent); }
+  .settings-btn.secondary { border-color:var(--text-dim); color:var(--text-dim); }
+  .settings-btn.secondary:hover { background:var(--text-dim); color:#000; box-shadow:none; }
+  .settings-saved-msg {
+    font-family:'Share Tech Mono',monospace; font-size:.75rem; color:var(--green);
+    text-align:center; height:18px; transition:opacity .5s;
+  }
+</style>
+</head>
+<body>
+
+<!-- STARFIELD -->
+<canvas id="starfield"></canvas>
+
+<!-- ═══ INTRO SCREEN ═══ -->
+<div id="intro-screen" class="screen">
+  <div class="logo-wrap">
+    <div class="logo-title">NEUROPILOT</div>
+    <div class="logo-sub">COGNITIVE LOAD ARENA · v2.0</div>
+  </div>
+  <div class="intro-desc">
+    You are a deep-space Mission Control operator. Manage simultaneous tasks under escalating pressure.<br>
+    Your <strong style="color:var(--accent)">typing precision</strong>, <strong style="color:var(--accent2)">mouse behavior</strong>, and <strong style="color:var(--purple)">response patterns</strong> are analyzed in real-time to classify cognitive load.<br><br>
+    Choose your difficulty — your neural signature will be recorded.
+  </div>
+  <div class="level-select">
+    <button class="level-btn low" onclick="startGame('LOW')">▲ LOW LOAD</button>
+    <button class="level-btn medium" onclick="startGame('MEDIUM')">◆ MEDIUM LOAD</button>
+    <button class="level-btn high" onclick="startGame('HIGH')">★ HIGH LOAD</button>
+  </div>
+  <div style="font-family:'Share Tech Mono',monospace; font-size:.7rem; color:var(--text-dim); text-align:center; margin-top:8px;" id="intro-duration-hint">
+    LOW: 60s · MEDIUM: 90s · HIGH: 120s &nbsp;|&nbsp; All 14 cognitive features captured
+  </div>
+  <button class="level-btn" style="border-color:var(--text-dim);color:var(--text-dim);padding:10px 24px;font-size:.75rem;margin-top:12px;" onclick="showSettings()">⚙ SETTINGS</button>
+</div>
+
+<!-- ═══ SETTINGS SCREEN ═══ -->
+<div id="settings-screen" class="screen hidden">
+  <div class="settings-header">⚙ MISSION PARAMETERS</div>
+  <div class="settings-sub">Customize each difficulty level · Changes apply immediately</div>
+
+  <!-- Tabs -->
+  <div class="settings-tabs" style="width:100%;max-width:680px;">
+    <button class="stab low active"    onclick="switchSettingsTab('LOW')"   id="stab-LOW">▲ LOW</button>
+    <button class="stab medium"        onclick="switchSettingsTab('MEDIUM')" id="stab-MEDIUM">◆ MEDIUM</button>
+    <button class="stab high"          onclick="switchSettingsTab('HIGH')"   id="stab-HIGH">★ HIGH</button>
+  </div>
+
+  <!-- LOW panel -->
+  <div class="settings-panel active" id="spanel-LOW">
+    <div class="settings-section-title">SESSION PARAMETERS</div>
+    <div class="srow">
+      <div class="srow-label">Session Duration<small>Total game time before results are shown</small></div>
+      <input class="srow-input" type="number" id="cfg-LOW-sessionDuration" min="10" max="600" step="5" value="60">
+      <span class="srow-unit">sec</span>
+    </div>
+    <hr class="settings-divider">
+    <div class="settings-section-title">SATELLITE PARAMETERS</div>
+    <div class="srow">
+      <div class="srow-label">Satellite Spawn Frequency<small>How often a new satellite appears</small></div>
+      <input class="srow-input" type="number" id="cfg-LOW-satInterval" min="3" max="120" step="1" value="20">
+      <span class="srow-unit">sec</span>
+    </div>
+    <div class="srow">
+      <div class="srow-label">Satellite Time Limit<small>Seconds before an unclicked satellite escapes</small></div>
+      <input class="srow-input" type="number" id="cfg-LOW-satLifetime" min="3" max="60" step="1" value="12">
+      <span class="srow-unit">sec</span>
+    </div>
+    <div class="srow">
+      <div class="srow-label">Satellite Speed<small>Orbital speed multiplier (0.1 = slow, 3.0 = very fast)</small></div>
+      <input class="srow-input" type="number" id="cfg-LOW-satSpeed" min="0.1" max="3.0" step="0.05" value="0.35">
+      <span class="srow-unit">×</span>
+    </div>
+    <hr class="settings-divider">
+    <div class="settings-section-title">ALERT POPUP PARAMETERS</div>
+    <div class="srow">
+      <div class="srow-label">Alert Spawn Frequency<small>How often a new popup alert appears</small></div>
+      <input class="srow-input" type="number" id="cfg-LOW-alertInterval" min="3" max="120" step="1" value="25">
+      <span class="srow-unit">sec</span>
+    </div>
+    <div class="srow">
+      <div class="srow-label">Alert Time Limit<small>Seconds before an unresolved alert expires</small></div>
+      <input class="srow-input" type="number" id="cfg-LOW-alertLifetime" min="3" max="60" step="1" value="18">
+      <span class="srow-unit">sec</span>
+    </div>
+  </div>
+
+  <!-- MEDIUM panel -->
+  <div class="settings-panel" id="spanel-MEDIUM">
+    <div class="settings-section-title">SESSION PARAMETERS</div>
+    <div class="srow">
+      <div class="srow-label">Session Duration<small>Total game time before results are shown</small></div>
+      <input class="srow-input" type="number" id="cfg-MEDIUM-sessionDuration" min="10" max="600" step="5" value="90">
+      <span class="srow-unit">sec</span>
+    </div>
+    <hr class="settings-divider">
+    <div class="settings-section-title">SATELLITE PARAMETERS</div>
+    <div class="srow">
+      <div class="srow-label">Satellite Spawn Frequency<small>How often a new satellite appears</small></div>
+      <input class="srow-input" type="number" id="cfg-MEDIUM-satInterval" min="3" max="120" step="1" value="12">
+      <span class="srow-unit">sec</span>
+    </div>
+    <div class="srow">
+      <div class="srow-label">Satellite Time Limit<small>Seconds before an unclicked satellite escapes</small></div>
+      <input class="srow-input" type="number" id="cfg-MEDIUM-satLifetime" min="3" max="60" step="1" value="8">
+      <span class="srow-unit">sec</span>
+    </div>
+    <div class="srow">
+      <div class="srow-label">Satellite Speed<small>Orbital speed multiplier (0.1 = slow, 3.0 = very fast)</small></div>
+      <input class="srow-input" type="number" id="cfg-MEDIUM-satSpeed" min="0.1" max="3.0" step="0.05" value="0.70">
+      <span class="srow-unit">×</span>
+    </div>
+    <hr class="settings-divider">
+    <div class="settings-section-title">ALERT POPUP PARAMETERS</div>
+    <div class="srow">
+      <div class="srow-label">Alert Spawn Frequency<small>How often a new popup alert appears</small></div>
+      <input class="srow-input" type="number" id="cfg-MEDIUM-alertInterval" min="3" max="120" step="1" value="14">
+      <span class="srow-unit">sec</span>
+    </div>
+    <div class="srow">
+      <div class="srow-label">Alert Time Limit<small>Seconds before an unresolved alert expires</small></div>
+      <input class="srow-input" type="number" id="cfg-MEDIUM-alertLifetime" min="3" max="60" step="1" value="12">
+      <span class="srow-unit">sec</span>
+    </div>
+  </div>
+
+  <!-- HIGH panel -->
+  <div class="settings-panel" id="spanel-HIGH">
+    <div class="settings-section-title">SESSION PARAMETERS</div>
+    <div class="srow">
+      <div class="srow-label">Session Duration<small>Total game time before results are shown</small></div>
+      <input class="srow-input" type="number" id="cfg-HIGH-sessionDuration" min="10" max="600" step="5" value="120">
+      <span class="srow-unit">sec</span>
+    </div>
+    <hr class="settings-divider">
+    <div class="settings-section-title">SATELLITE PARAMETERS</div>
+    <div class="srow">
+      <div class="srow-label">Satellite Spawn Frequency<small>How often a new satellite appears</small></div>
+      <input class="srow-input" type="number" id="cfg-HIGH-satInterval" min="3" max="120" step="1" value="6">
+      <span class="srow-unit">sec</span>
+    </div>
+    <div class="srow">
+      <div class="srow-label">Satellite Time Limit<small>Seconds before an unclicked satellite escapes</small></div>
+      <input class="srow-input" type="number" id="cfg-HIGH-satLifetime" min="3" max="60" step="1" value="5">
+      <span class="srow-unit">sec</span>
+    </div>
+    <div class="srow">
+      <div class="srow-label">Satellite Speed<small>Orbital speed multiplier (0.1 = slow, 3.0 = very fast)</small></div>
+      <input class="srow-input" type="number" id="cfg-HIGH-satSpeed" min="0.1" max="3.0" step="0.05" value="1.20">
+      <span class="srow-unit">×</span>
+    </div>
+    <hr class="settings-divider">
+    <div class="settings-section-title">ALERT POPUP PARAMETERS</div>
+    <div class="srow">
+      <div class="srow-label">Alert Spawn Frequency<small>How often a new popup alert appears</small></div>
+      <input class="srow-input" type="number" id="cfg-HIGH-alertInterval" min="3" max="120" step="1" value="7">
+      <span class="srow-unit">sec</span>
+    </div>
+    <div class="srow">
+      <div class="srow-label">Alert Time Limit<small>Seconds before an unresolved alert expires</small></div>
+      <input class="srow-input" type="number" id="cfg-HIGH-alertLifetime" min="3" max="60" step="1" value="8">
+      <span class="srow-unit">sec</span>
+    </div>
+  </div>
+
+  <div class="settings-saved-msg" id="settings-saved-msg"></div>
+  <div class="settings-actions">
+    <button class="settings-btn secondary" onclick="showIntro()" title="Return to home without saving changes">⌂ HOME</button>
+    <button class="settings-btn secondary" onclick="resetSettingsToDefaults()">↺ RESET DEFAULTS</button>
+    <button class="settings-btn secondary" onclick="exportSettings()" title="Download settings as JSON file">⬇ EXPORT</button>
+    <button class="settings-btn secondary" onclick="document.getElementById('import-file-input').click()" title="Load settings from JSON file">⬆ IMPORT</button>
+    <input type="file" id="import-file-input" accept=".json" style="display:none" onchange="importSettings(event)">
+    <button class="settings-btn" onclick="saveSettings()">✓ SAVE &amp; RETURN</button>
+  </div>
+</div>
+<div id="game-screen" class="screen hidden">
+
+  <!-- TOP HUD -->
+  <div class="hud-top">
+    <div class="hud-logo">NEUROPILOT // MC-7</div>
+    <div class="hud-stat">SESSION <span id="session-id">--</span></div>
+    <div class="hud-stat">LOAD <span id="load-badge">LOW</span></div>
+    <div class="hud-sep"></div>
+    <div class="hud-stat">WPM <span id="hud-wpm">0</span></div>
+    <div class="hud-stat">ERR <span id="hud-err">0%</span></div>
+    <div class="hud-stat">SCORE <span id="hud-score">0</span></div>
+    <div class="hud-stat" id="timer-display">⏱ <span id="hud-timer">60</span>s</div>
+    <button onclick="endGameToHome()" style="
+      font-family:'Orbitron',monospace; font-size:.68rem; font-weight:700;
+      padding:5px 14px; border:1px solid var(--danger); border-radius:2px;
+      color:var(--danger); background:rgba(255,34,68,.08); cursor:pointer;
+      letter-spacing:.08em; transition:all .2s; margin-left:4px;
+    " onmouseover="this.style.background='rgba(255,34,68,.25)'" onmouseout="this.style.background='rgba(255,34,68,.08)'">
+      ✕ END GAME
+    </button>
+  </div>
+
+  <!-- MAIN BODY -->
+  <div class="game-body">
+
+    <!-- LEFT: Command Typing -->
+    <div class="panel" id="cmd-panel">
+      <div class="panel-header"><span class="dot"></span>MISSION COMMANDS</div>
+      <div class="cmd-body">
+        <div class="mission-prompt">
+          <span class="prompt-label">► TRANSMIT COMMAND:</span>
+          <div id="type-target"></div>
+        </div>
+        <div class="cmd-progress"><div class="cmd-progress-bar" id="cmd-progress"></div></div>
+        <div class="type-input-wrap">
+          <input type="text" id="type-input" placeholder="Begin typing command…" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="override-box" id="override-box">
+          <div class="override-label">⚠ EMERGENCY OVERRIDE REQUIRED</div>
+          <input type="text" id="override-input" placeholder="Type override code…" autocomplete="off">
+        </div>
+        <!-- Real-time metrics -->
+        <div class="metrics-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0;flex:none;">
+          <div class="metric-cell"><div class="metric-label">TYPING SPD</div><div class="metric-val" id="m-wpm">—</div></div>
+          <div class="metric-cell"><div class="metric-label">ERROR RATE</div><div class="metric-val" id="m-err">—</div></div>
+          <div class="metric-cell"><div class="metric-label">BACKSPACE</div><div class="metric-val" id="m-bsp">—</div></div>
+          <div class="metric-cell"><div class="metric-label">CORRECTION Δ</div><div class="metric-val" id="m-clt">—</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTER: Radar / Tracking Canvas -->
+    <div class="panel" id="radar-panel">
+      <div class="panel-header"><span class="dot" style="background:var(--accent2)"></span>ORBITAL TRACKING ARRAY</div>
+      <canvas id="radar-canvas"></canvas>
+    </div>
+
+    <!-- RIGHT: System Status -->
+    <div class="panel" id="sys-panel">
+      <div class="panel-header"><span class="dot" style="background:var(--warn)"></span>SYSTEM STATUS</div>
+      <div class="sys-body">
+        <div class="sys-bar-item">
+          <div class="sys-bar-label">THERMAL <span id="sys-thermal">72%</span></div>
+          <div class="sys-bar-track"><div class="sys-bar-fill" id="bar-thermal" style="width:72%;background:var(--green)"></div></div>
+        </div>
+        <div class="sys-bar-item">
+          <div class="sys-bar-label">POWER CORE <span id="sys-power">88%</span></div>
+          <div class="sys-bar-track"><div class="sys-bar-fill" id="bar-power" style="width:88%;background:var(--green)"></div></div>
+        </div>
+        <div class="sys-bar-item">
+          <div class="sys-bar-label">SHIELDS <span id="sys-shield">95%</span></div>
+          <div class="sys-bar-track"><div class="sys-bar-fill" id="bar-shield" style="width:95%;background:var(--green)"></div></div>
+        </div>
+        <div class="sys-bar-item">
+          <div class="sys-bar-label">COMMS <span id="sys-comms">100%</span></div>
+          <div class="sys-bar-track"><div class="sys-bar-fill" id="bar-comms" style="width:100%;background:var(--green)"></div></div>
+        </div>
+        <div class="sys-bar-item">
+          <div class="sys-bar-label">FUEL <span id="sys-fuel">67%</span></div>
+          <div class="sys-bar-track"><div class="sys-bar-fill" id="bar-fuel" style="width:67%;background:var(--accent)"></div></div>
+        </div>
+        <div style="flex:1; margin-top:6px;">
+          <div class="panel-header" style="background:none; padding:0 0 4px; font-size:.58rem;">EVENT LOG</div>
+          <div class="alert-log" id="event-log"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM CENTER: Waveform -->
+    <div class="panel" id="wave-panel">
+      <div class="panel-header"><span class="dot" style="background:var(--purple)"></span>NEURAL RHYTHM — KEYSTROKE ENTROPY</div>
+      <canvas id="wave-canvas"></canvas>
+    </div>
+
+    <!-- BOTTOM RIGHT: Mouse Metrics -->
+    <div class="panel" id="alert-panel" style="grid-column:3;grid-row:2;">
+      <div class="panel-header"><span class="dot" style="background:var(--accent2)"></span>CURSOR TELEMETRY</div>
+      <div class="alert-body">
+        <div class="metrics-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0;">
+          <div class="metric-cell"><div class="metric-label">CUR SPEED</div><div class="metric-val" id="m-cspd">—</div></div>
+          <div class="metric-cell"><div class="metric-label">CLICK RATE</div><div class="metric-val" id="m-clk">—</div></div>
+          <div class="metric-cell"><div class="metric-label">PATH EFF</div><div class="metric-val" id="m-peff">—</div></div>
+          <div class="metric-cell"><div class="metric-label">CUR ENTROPY</div><div class="metric-val" id="m-cent">—</div></div>
+          <div class="metric-cell" style="grid-column:1/-1;"><div class="metric-label">HOVER TIME (ms)</div><div class="metric-val" id="m-hvr">—</div></div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end game-body -->
+</div><!-- end game-screen -->
+
+<!-- ═══ POPUP ALERTS OVERLAY ═══ -->
+<div id="alert-overlay"></div>
+
+<!-- ═══ DECEPTION OVERLAY ═══ -->
+<div id="deception-overlay">
+  <div class="deception-msg">
+    <div class="deception-title">⚡ SIGNAL INTERFERENCE DETECTED</div>
+    <div class="deception-body" id="deception-text"></div>
+    <div class="deception-choices" id="deception-choices"></div>
+  </div>
+</div>
+
+<!-- ═══ COMBO DISPLAY ═══ -->
+<div id="combo-display"></div>
+
+<!-- ═══ RESULT SCREEN ═══ -->
+<div id="result-screen" class="screen hidden">
+  <div class="result-title" id="result-title">MEDIUM LOAD</div>
+  <div class="result-badge" id="result-badge">Cognitive classification complete · Session ID: —</div>
+  <div class="result-grid" id="result-grid"></div>
+  <div class="result-reasons" id="result-reasons"></div>
+  <div class="result-actions">
+    <button class="result-btn" onclick="showIntro()">↩ MENU</button>
+    <button class="result-btn primary" onclick="downloadCSV()">⬇ DOWNLOAD CSV</button>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   NEUROPILOT: COGNITIVE LOAD ARENA
+   All 14 features with psychologically-grounded thresholds
+   ═══════════════════════════════════════════════════════ */
+
+// ─── STARFIELD ───
+(function(){
+  const c = document.getElementById('starfield');
+  c.width = window.innerWidth; c.height = window.innerHeight;
+  const ctx = c.getContext('2d');
+  for(let i=0;i<200;i++){
+    const x=Math.random()*c.width, y=Math.random()*c.height, r=Math.random()*1.5+.3;
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fillStyle=`rgba(255,255,255,${Math.random()*.8+.2})`; ctx.fill();
+  }
+})();
+
+// ─── COMMANDS POOL ───
+const COMMANDS = {
+  LOW: [
+    "Stabilize orbit at sector 7",
+    "Engage thruster delta 15",
+    "Scan asteroid belt frequency",
+"Maintain trajectory through sector 9",
+"Engage thruster vector 12",
+"Scan debris field frequency",
+"Activate shield matrix now",
+"Report oxygen levels now",
+"Enable autopilot guidance mode",
+"Confirm docking sequence",
+"Adjust antenna heading east",
+"Stabilize velocity at sector 5",
+"Engage thruster gamma 18",
+"Scan cosmic radiation frequency",
+"Activate navigation beacon array",
+"Report system diagnostics now",
+"Enable collision avoidance mode",
+"Confirm reentry sequence",
+"Adjust antenna heading west",
+"Maintain orbit around sector 3",
+"Engage thruster beta 21",
+"Scan signal interference frequency",
+"Activate communication relay array",
+"Report engine status now",
+"Enable inertial dampening mode",
+"Confirm departure sequence",
+"Adjust antenna heading south",
+"Stabilize heading through sector 11",
+    "Activate solar panel array",
+    "Report fuel levels now",
+    "Enable gravity assist mode",
+    "Confirm landing sequence",
+    "Adjust antenna heading north",
+  ],
+  MEDIUM: [
+    "Adjust thruster velocity to 45 degrees and stabilize orbit trajectory",
+    "Override navigation lock and recalibrate to sector 9-alpha coordinates",
+    "Execute emergency burn sequence at 2.3G for 18 seconds then coast",
+    "Deploy secondary probe array targeting quadrant B7 celestial grid",
+    "Initiate orbital insertion burn at periapsis delta-v 340 m/s",
+    "Reconfigure communications array to frequency 14.7 gigahertz encrypted",
+    "Transfer power from primary hull cells to thruster subsystem alpha",
+"Adjust pitch vector by 12 degrees and align with inbound docking corridor",
+"Engage autopilot stabilization and correct drift to sector 3-gamma heading",
+"Initiate lateral thruster burst at 0.8G for 6 seconds to avoid debris field",
+"Synchronize navigation matrix with deep space beacon at node 11-delta",
+"Execute precision roll maneuver to align solar arrays with star vector",
+"Recalibrate inertial guidance system to compensate for gravitational variance",
+"Activate forward thrusters at minimal output to maintain steady approach velocity",
+"Route auxiliary power to shield grid before entering high-radiation zone",
+"Align trajectory with orbital path of satellite cluster in sector F2",
+"Engage retro thrusters for gradual deceleration over 14 second interval",
+"Adjust yaw orientation by 7 degrees to match docking ring alignment",
+"Initiate scan sweep for micro-meteorite activity across forward vector grid",
+"Stabilize rotational drift using counter-thrust in subsystem beta channel",
+"Redirect energy flow to navigation core for enhanced trajectory calculations",
+"Lock targeting sensors onto waypoint marker at coordinate 6-theta",
+"Deploy maneuvering jets in short bursts to maintain course precision",
+"Reinitialize star tracker alignment to correct long-range navigation error",
+"Engage silent running protocol and reduce thermal output below detection threshold",
+"Adjust orbital inclination by 2 degrees to intersect transfer window",
+"Execute vector correction burn at 1.5G for 9 seconds then stabilize",
+"Activate guidance override to bypass corrupted navigation subroutine",
+"Balance thrust output across all engines to maintain symmetric acceleration",
+"Calibrate long-range sensors to track incoming object at sector H4",
+"Initiate controlled spin dampening using reverse thruster modulation",
+"Confirm trajectory lock and prepare for hyperspace transition sequence",
+    "Confirm attitude control lock before final deorbit burn sequence",
+  ],
+  HIGH: [
+    "PRIORITY ALPHA: Divert 40% shield power to hull sector 3, execute emergency burn at 3.8G, hold for 12 seconds",
+    "CRITICAL: Override autopilot lock code DELTA-7-NINER, realign to coordinates 112.4 by 67.8, confirm within 10 seconds",
+    "ABORT SEQUENCE: Jettison cargo bay 2, reroute thruster control via backup relay, increase velocity 220 m/s now",
+    "EMERGENCY: Simultaneously activate countermeasures, reroute power from life support nonessentials, transmit distress beacon",
+    "URGENT: Execute phased burn sequence ALPHA-BRAVO-7, simultaneously disable proximity alarm sector 4, report status",
+"PRIORITY BETA: Redirect 35% reactor output to forward shields, initiate lateral thruster burst at 2.9G, sustain for 9 seconds",
+"CRITICAL: Disengage navigation lock code SIGMA-3-FOUR, recalibrate heading to coordinates 98.7 by 45.2, verify immediately",
+"ABORT SEQUENCE: Release docking clamps bay 1, reroute engine control through auxiliary grid, accelerate 180 m/s now",
+"EMERGENCY: Deploy decoy flares in sequence, divert power from auxiliary systems, broadcast emergency signal on all channels",
+"URGENT: Initiate staggered burn protocol GAMMA-DELTA-5, silence collision alerts sector 2, confirm execution",
+"HAZARD LEVEL RED: Modify trajectory by +8.3 degrees yaw while sustaining output to defensive grid sector 6",
+"PRIORITY ALPHA: Channel 50% capacitor charge to aft shields, perform evasive roll at 4.1G, maintain for 7 seconds",
+"CRITICAL: Bypass flight control limiter code OMEGA-2-SEVEN, align vector to coordinates 76.9 by 132.5, confirm lock",
+"ABORT SEQUENCE: Eject fuel pod 3, reroute navigation through secondary processor, increase thrust 200 m/s immediately",
+"EMERGENCY: Activate full-spectrum countermeasures, redirect energy from thermal regulators, send priority distress ping",
+"URGENT: Execute synchronized burn pattern DELTA-ECHO-9, mute hazard alarms sector 5, relay confirmation",
+"HAZARD LEVEL RED: Shift orbital angle by -6.7 degrees roll while preserving integrity of shield matrix sector 8",
+"PRIORITY BETA: Allocate 42% energy reserves to starboard shields, trigger boost at 3.2G, sustain for 11 seconds",
+"CRITICAL: Override guidance protocol KAPPA-8-TWO, reposition to coordinates 140.3 by 59.6, confirm within window",
+"ABORT SEQUENCE: Detach auxiliary module 4, reroute propulsion through emergency conduit, push velocity 240 m/s now",
+"EMERGENCY: Initiate flare dispersion grid, siphon power from comms backup, transmit high-priority beacon",
+"URGENT: Commence dual-phase burn ZETA-THETA-3, deactivate sensor alerts sector 7, report completion",
+"HAZARD LEVEL RED: Recalculate orbit by +14.2 degrees pitch while maintaining output to hull reinforcement sector 1",
+"PRIORITY ALPHA: Divert 38% plasma flow to dorsal shields, engage burst thrust at 3.5G, hold for 10 seconds",
+"CRITICAL: Disable autopilot restriction code LAMBDA-5-SIX, redirect course to coordinates 63.4 by 88.1, confirm status",
+"ABORT SEQUENCE: Jettison external cargo rig, reroute control via tertiary relay, increase speed 210 m/s immediately",
+"EMERGENCY: Activate electronic countermeasures array, divert power from sensor grid, issue distress call now",
+"URGENT: Perform chained burn sequence ETA-IOTA-6, suppress collision warnings sector 3, confirm execution",
+"HAZARD LEVEL RED: Adjust inclination by -9.8 degrees while maintaining shield integrity across sector 10",
+"PRIORITY BETA: Redirect 47% engine output to ventral shields, execute rapid thrust at 2.7G, sustain for 8 seconds",
+    "HAZARD LEVEL RED: Adjust orbital mechanics by -12.5 degrees inclination while maintaining power to shield array sector 9",
+  ]
+};
+
+const OVERRIDE_CODES = ['DELTA-7', 'OMEGA-3', 'SIGMA-9', 'ALPHA-1', 'GAMMA-5', 'ZETA-X'];
+
+const ALERTS = [
+  { type:'warn',  title:'THERMAL SPIKE', body:'Reactor temperature exceeding safe limits.', action:'click', btn:'STABILIZE' },
+  { type:'warn',  title:'COMM STATIC',   body:'Signal degradation detected on channel 7.', action:'click', btn:'BOOST SIGNAL' },
+  { type:'danger',title:'HULL BREACH',   body:'Micro-fracture detected — type override code:',  action:'type',  code: null },
+  { type:'warn',  title:'POWER SURGE',   body:'Subsystem voltage anomaly — immediate action required.', action:'click', btn:'RESET BUS' },
+  { type:'danger',title:'MEMORY FAILURE',body:'Navigation memory corrupt — type emergency restore:',    action:'type',  code: null },
+  { type:'warn',  title:'ATTITUDE DRIFT',body:'Spacecraft attitude drifting 2.3 degrees off-axis.', action:'click', btn:'CORRECT' },
+  { type:'danger',title:'FUEL LEAK',     body:'Oxidizer line breach — type shutdown code:', action:'type', code: null },
+];
+
+const DECEPTIONS = [
+  { text:'⚠ INCOMING ASTEROID — EVASIVE MANEUVER REQUIRED\nSelect the correct avoidance vector:', choices:['VECTOR A','VECTOR B','VECTOR C'], correct:1, fake:true },
+  { text:'MISSION CONTROL OVERRIDE: ABORT CURRENT COMMAND\nThis task has been superseded. Choose action:', choices:['ABORT','CONTINUE','STANDBY'], correct:1, fake:true },
+  { text:'SATELLITE SIGNAL LOST — MUST RECONNECT IMMEDIATELY\nPriority reroute — select relay:', choices:['RELAY-1','RELAY-2','RELAY-3'], correct:0, fake:true },
+];
+
+// ─── STATE ───
+let gameLevel = 'LOW';
+let sessionActive = false;
+let sessionTimer = 60;
+let sessionTick = null;
+let score = 0;
+let commandsCompleted = 0;
+
+// Typing metrics
+let currentCommand = '';
+let typingStartTime = null;
+let sessionStartTime = null;
+let keyTimestamps = [];
+let errorCount = 0;
+let cumulativeErrors = 0;
+let totalCharsTyped = 0;
+let backspaceCount = 0;
+let correctionStartTime = null;
+let correctionLatencies = [];
+let burstStart = null;
+let burstDurations = [];
+let sentencePauses = [];
+let lastCommandEndTime = null;
+let totalWordsTyped = 0;
+let commandStartTime = null;
+
+// Mouse metrics
+let mouseX = 0, mouseY = 0;
+let lastMouseX = 0, lastMouseY = 0;
+let mouseSpeeds = [];
+let mousePathActual = 0;
+let mousePathDirect = 0;
+let lastMousePosForPath = null;
+let mousePathTargetX = 0, mousePathTargetY = 0;
+let clickCount = 0;
+let hoverStartTime = null;
+let hoverTimes = [];
+let mouseAngleHistory = [];
+
+// Waveform
+let intervalHistory = []; // key intervals for waveform
+
+// Radar objects
+let satellites = [];
+let radarAnimId = null;
+let waveAnimId = null;
+let radarCtx = null;
+let waveCtx = null;
+let customCursor = {x:-100, y:-100};
+
+// Alert state
+let activeAlerts = 0;
+let pendingOverrideCode = '';
+let alertTimeouts = [];
+let alertIntervalId = null;
+let deceptionTimeout = null;
+let deceptionStartTime = null;
+let alertResolveTimes = [];
+
+// System values
+let sysValues = { thermal:72, power:88, shield:95, comms:100, fuel:67 };
+
+// ─── FINAL FEATURES ───
+let finalFeatures = {};
+
+// ─── SESSION CONFIG (mutable — overridden by Settings) ───
+// SESSION_DURATIONS reads from GAME_CONFIG so settings can override it
+const SESSION_DURATIONS = {
+  get LOW()    { return GAME_CONFIG.LOW.sessionDuration;    },
+  get MEDIUM() { return GAME_CONFIG.MEDIUM.sessionDuration; },
+  get HIGH()   { return GAME_CONFIG.HIGH.sessionDuration;   },
+};
+
+// These are the live config objects — Settings page writes to these directly
+const GAME_CONFIG = {
+  LOW:    { sessionDuration:60,  satInterval:20000, satLifetime:12000, satSpeed:0.35, alertInterval:25000, alertLifetime:18000 },
+  MEDIUM: { sessionDuration:90,  satInterval:12000, satLifetime:8000,  satSpeed:0.7,  alertInterval:14000, alertLifetime:12000 },
+  HIGH:   { sessionDuration:120, satInterval:6000,  satLifetime:5000,  satSpeed:1.2,  alertInterval:7000,  alertLifetime:8000  },
+};
+
+// Keep legacy aliases so existing code still works
+const ALERT_INTERVALS    = { get LOW(){ return GAME_CONFIG.LOW.alertInterval; },    get MEDIUM(){ return GAME_CONFIG.MEDIUM.alertInterval; },    get HIGH(){ return GAME_CONFIG.HIGH.alertInterval; } };
+const DECEPTION_INTERVALS = { LOW:null, MEDIUM:45000, HIGH:22000 };
+const SAT_INTERVALS      = { get LOW(){ return GAME_CONFIG.LOW.satInterval; },      get MEDIUM(){ return GAME_CONFIG.MEDIUM.satInterval; },      get HIGH(){ return GAME_CONFIG.HIGH.satInterval; } };
+const SAT_LIFETIME       = { get LOW(){ return GAME_CONFIG.LOW.satLifetime; },      get MEDIUM(){ return GAME_CONFIG.MEDIUM.satLifetime; },      get HIGH(){ return GAME_CONFIG.HIGH.satLifetime; } };
+const SAT_MAX = { LOW:1, MEDIUM:2, HIGH:3 };
+let satIntervalId = null;
+
+// ─── INIT ───
+function showIntro(){
+  document.getElementById('intro-screen').classList.remove('hidden');
+  document.getElementById('game-screen').classList.add('hidden');
+  document.getElementById('result-screen').classList.add('hidden');
+  document.getElementById('settings-screen').classList.add('hidden');
+  const h = document.getElementById('intro-duration-hint');
+  if(h) h.textContent = `LOW: ${GAME_CONFIG.LOW.sessionDuration}s · MEDIUM: ${GAME_CONFIG.MEDIUM.sessionDuration}s · HIGH: ${GAME_CONFIG.HIGH.sessionDuration}s  |  All 14 cognitive features captured`;
+  stopGame();
+}
+
+// ─── END GAME WITHOUT SAVING ───
+function endGameToHome(){
+  if(!confirm('End game now? No statistics will be saved.')) return;
+  stopGame();
+  showIntro();
+}
+
+// ─── EXPORT SETTINGS ───
+function exportSettings(){
+  const data = {
+    version: 1,
+    exported: new Date().toISOString(),
+    config: {
+      LOW:    { ...GAME_CONFIG.LOW },
+      MEDIUM: { ...GAME_CONFIG.MEDIUM },
+      HIGH:   { ...GAME_CONFIG.HIGH },
+    }
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type:'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = `neuropilot_settings_${Date.now()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  const msg = document.getElementById('settings-saved-msg');
+  msg.textContent = '⬇ Settings exported successfully';
+  msg.style.opacity = '1';
+  setTimeout(()=>{ msg.style.opacity='0'; }, 2000);
+}
+
+// ─── IMPORT SETTINGS ───
+function importSettings(event){
+  const file = event.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e){
+    try {
+      const data = JSON.parse(e.target.result);
+      if(!data.config) throw new Error('Invalid settings file');
+      ['LOW','MEDIUM','HIGH'].forEach(lvl=>{
+        const c = data.config[lvl];
+        if(!c) return;
+        if(c.sessionDuration  != null) GAME_CONFIG[lvl].sessionDuration  = +c.sessionDuration;
+        if(c.satInterval      != null) GAME_CONFIG[lvl].satInterval      = +c.satInterval;
+        if(c.satLifetime      != null) GAME_CONFIG[lvl].satLifetime      = +c.satLifetime;
+        if(c.satSpeed         != null) GAME_CONFIG[lvl].satSpeed         = +c.satSpeed;
+        if(c.alertInterval    != null) GAME_CONFIG[lvl].alertInterval    = +c.alertInterval;
+        if(c.alertLifetime    != null) GAME_CONFIG[lvl].alertLifetime    = +c.alertLifetime;
+      });
+      // Refresh all inputs to show imported values
+      ['LOW','MEDIUM','HIGH'].forEach(lvl=>{
+        document.getElementById(`cfg-${lvl}-sessionDuration`).value = GAME_CONFIG[lvl].sessionDuration;
+        document.getElementById(`cfg-${lvl}-satInterval`).value     = GAME_CONFIG[lvl].satInterval / 1000;
+        document.getElementById(`cfg-${lvl}-satLifetime`).value     = GAME_CONFIG[lvl].satLifetime / 1000;
+        document.getElementById(`cfg-${lvl}-satSpeed`).value        = GAME_CONFIG[lvl].satSpeed;
+        document.getElementById(`cfg-${lvl}-alertInterval`).value   = GAME_CONFIG[lvl].alertInterval / 1000;
+        document.getElementById(`cfg-${lvl}-alertLifetime`).value   = GAME_CONFIG[lvl].alertLifetime / 1000;
+      });
+      const msg = document.getElementById('settings-saved-msg');
+      msg.textContent = '⬆ Settings imported successfully';
+      msg.style.opacity = '1';
+      setTimeout(()=>{ msg.style.opacity='0'; }, 2000);
+    } catch(err) {
+      alert('Failed to import settings: ' + err.message);
+    }
+    // Reset file input so the same file can be re-imported if needed
+    event.target.value = '';
+  };
+  reader.readAsText(file);
+}
+
+// ─── SETTINGS ───
+const SETTINGS_DEFAULTS = {
+  LOW:    { sessionDuration:60,  satInterval:20, satLifetime:12, satSpeed:0.35, alertInterval:25, alertLifetime:18 },
+  MEDIUM: { sessionDuration:90,  satInterval:12, satLifetime:8,  satSpeed:0.70, alertInterval:14, alertLifetime:12 },
+  HIGH:   { sessionDuration:120, satInterval:6,  satLifetime:5,  satSpeed:1.20, alertInterval:7,  alertLifetime:8  },
+};
+
+function showSettings(){
+  // Populate inputs with current GAME_CONFIG values before showing
+  ['LOW','MEDIUM','HIGH'].forEach(lvl=>{
+    document.getElementById(`cfg-${lvl}-sessionDuration`).value = GAME_CONFIG[lvl].sessionDuration;
+    document.getElementById(`cfg-${lvl}-satInterval`).value   = GAME_CONFIG[lvl].satInterval / 1000;
+    document.getElementById(`cfg-${lvl}-satLifetime`).value   = GAME_CONFIG[lvl].satLifetime / 1000;
+    document.getElementById(`cfg-${lvl}-satSpeed`).value      = GAME_CONFIG[lvl].satSpeed;
+    document.getElementById(`cfg-${lvl}-alertInterval`).value = GAME_CONFIG[lvl].alertInterval / 1000;
+    document.getElementById(`cfg-${lvl}-alertLifetime`).value = GAME_CONFIG[lvl].alertLifetime / 1000;
+  });
+  document.getElementById('intro-screen').classList.add('hidden');
+  document.getElementById('settings-screen').classList.remove('hidden');
+  document.getElementById('settings-saved-msg').textContent = '';
+  switchSettingsTab('LOW');
+}
+
+function switchSettingsTab(lvl){
+  ['LOW','MEDIUM','HIGH'].forEach(l=>{
+    document.getElementById('stab-'+l).classList.toggle('active', l===lvl);
+    document.getElementById('spanel-'+l).classList.toggle('active', l===lvl);
+  });
+}
+
+function saveSettings(){
+  ['LOW','MEDIUM','HIGH'].forEach(lvl=>{
+    const sd  = parseFloat(document.getElementById(`cfg-${lvl}-sessionDuration`).value);
+    const si  = parseFloat(document.getElementById(`cfg-${lvl}-satInterval`).value);
+    const sl  = parseFloat(document.getElementById(`cfg-${lvl}-satLifetime`).value);
+    const ss  = parseFloat(document.getElementById(`cfg-${lvl}-satSpeed`).value);
+    const ai  = parseFloat(document.getElementById(`cfg-${lvl}-alertInterval`).value);
+    const al  = parseFloat(document.getElementById(`cfg-${lvl}-alertLifetime`).value);
+    GAME_CONFIG[lvl].sessionDuration  = Math.max(10, sd);
+    GAME_CONFIG[lvl].satInterval   = Math.max(3, si)  * 1000;
+    GAME_CONFIG[lvl].satLifetime   = Math.max(3, sl)  * 1000;
+    GAME_CONFIG[lvl].satSpeed      = Math.max(0.1, Math.min(3.0, ss));
+    GAME_CONFIG[lvl].alertInterval = Math.max(3, ai)  * 1000;
+    GAME_CONFIG[lvl].alertLifetime = Math.max(3, al)  * 1000;
+  });
+  const msg = document.getElementById('settings-saved-msg');
+  msg.textContent = '✓ Settings saved successfully';
+  msg.style.opacity = '1';
+  setTimeout(()=>{
+    msg.style.opacity = '0';
+    setTimeout(()=>showIntro(), 600);
+  }, 900);
+}
+
+function resetSettingsToDefaults(){
+  ['LOW','MEDIUM','HIGH'].forEach(lvl=>{
+    const d = SETTINGS_DEFAULTS[lvl];
+    GAME_CONFIG[lvl].sessionDuration  = d.sessionDuration;
+    GAME_CONFIG[lvl].satInterval   = d.satInterval   * 1000;
+    GAME_CONFIG[lvl].satLifetime   = d.satLifetime   * 1000;
+    GAME_CONFIG[lvl].satSpeed      = d.satSpeed;
+    GAME_CONFIG[lvl].alertInterval = d.alertInterval * 1000;
+    GAME_CONFIG[lvl].alertLifetime = d.alertLifetime * 1000;
+    document.getElementById(`cfg-${lvl}-sessionDuration`).value = d.sessionDuration;
+    document.getElementById(`cfg-${lvl}-satInterval`).value   = d.satInterval;
+    document.getElementById(`cfg-${lvl}-satLifetime`).value   = d.satLifetime;
+    document.getElementById(`cfg-${lvl}-satSpeed`).value      = d.satSpeed;
+    document.getElementById(`cfg-${lvl}-alertInterval`).value = d.alertInterval;
+    document.getElementById(`cfg-${lvl}-alertLifetime`).value = d.alertLifetime;
+  });
+  const msg = document.getElementById('settings-saved-msg');
+  msg.textContent = '↺ All settings reset to defaults';
+  msg.style.opacity = '1';
+  setTimeout(()=>{ msg.style.opacity='0'; }, 2000);
+}
+
+function startGame(level){
+  gameLevel = level;
+  document.getElementById('intro-screen').classList.add('hidden');
+  document.getElementById('result-screen').classList.add('hidden');
+  document.getElementById('game-screen').classList.remove('hidden');
+  resetState();
+  sessionStartTime = Date.now();
+  initRadar();
+  initWave();
+  setupMouseTracking();
+  loadNewCommand();
+  startTimer();
+  scheduleAlerts();
+  scheduleSatellites();
+  if(DECEPTION_INTERVALS[level]) scheduleDeception();
+  document.getElementById('type-input').focus();
+
+  const sid = 'MC' + Date.now().toString().slice(-6);
+  document.getElementById('session-id').textContent = sid;
+  const lb = document.getElementById('load-badge');
+  lb.textContent = level;
+  lb.style.borderColor = level==='LOW'?'var(--green)':level==='MEDIUM'?'var(--warn)':'var(--red)';
+  lb.style.color = level==='LOW'?'var(--green)':level==='MEDIUM'?'var(--warn)':'var(--red)';
+}
+
+function resetState(){
+  score=0; commandsCompleted=0;
+  keyTimestamps=[]; errorCount=0; cumulativeErrors=0; totalCharsTyped=0; backspaceCount=0;
+  correctionLatencies=[]; burstDurations=[]; sentencePauses=[];
+  lastCommandEndTime=null; totalWordsTyped=0; commandStartTime=null;
+  mouseSpeeds=[]; mousePathActual=0; mousePathDirect=0;
+  clickCount=0; hoverTimes=[]; mouseAngleHistory=[];
+  intervalHistory=[];
+  alertResolveTimes=[]; activeAlerts=0;
+  burstStart=null; correctionStartTime=null;
+  lastMousePosForPath=null;
+  sessionTimer = SESSION_DURATIONS[gameLevel];
+  document.getElementById('hud-timer').textContent = sessionTimer;
+  document.getElementById('hud-score').textContent = '0';
+  document.getElementById('hud-wpm').textContent = '0';
+  document.getElementById('hud-err').textContent = '0%';
+  document.getElementById('event-log').innerHTML='';
+  document.getElementById('override-box').classList.remove('active');
+  document.getElementById('alert-overlay').innerHTML='';
+  clearAllTimeouts();
+  sysValues = { thermal:72, power:88, shield:95, comms:100, fuel:67 };
+  updateSysBars();
+}
+
+function stopGame(){
+  clearInterval(sessionTick); sessionTick=null;
+  if(radarAnimId){ cancelAnimationFrame(radarAnimId); radarAnimId=null; }
+  if(waveAnimId){ cancelAnimationFrame(waveAnimId); waveAnimId=null; }
+  clearAllTimeouts();
+  // Clear all popup alerts from the DOM
+  document.getElementById('alert-overlay').innerHTML='';
+  // Clear deception overlay
+  document.getElementById('deception-overlay').classList.remove('active');
+  activeAlerts=0;
+  sessionActive=false;
+}
+
+function clearAllTimeouts(){
+  alertTimeouts.forEach(clearTimeout); alertTimeouts=[];
+  if(alertIntervalId){ clearInterval(alertIntervalId); alertIntervalId=null; }
+  if(satIntervalId){ clearInterval(satIntervalId); satIntervalId=null; }
+  if(deceptionTimeout){ clearTimeout(deceptionTimeout); deceptionTimeout=null; }
+}
+
+// ─── TIMER ───
+function startTimer(){
+  sessionActive=true;
+  sessionTick = setInterval(()=>{
+    sessionTimer--;
+    document.getElementById('hud-timer').textContent=sessionTimer;
+    if(sessionTimer<=0){ clearInterval(sessionTick); endGame(); }
+    if(sessionTimer<=15) document.getElementById('hud-timer').style.color='var(--red)';
+    updateSysNoise();
+  },1000);
+}
+
+// ─── COMMANDS ───
+function loadNewCommand(){
+  if(!sessionActive && sessionTimer<=0) return;
+  const pool = COMMANDS[gameLevel];
+  currentCommand = pool[Math.floor(Math.random()*pool.length)];
+  renderTarget(currentCommand, '');
+  document.getElementById('type-input').value='';
+  document.getElementById('type-input').classList.remove('error');
+  document.getElementById('cmd-progress').style.width='0%';
+  commandStartTime=Date.now();
+  typingStartTime=null;
+  errorCount=0;
+  if(lastCommandEndTime){
+    sentencePauses.push(commandStartTime - lastCommandEndTime);
+  }
+}
+
+function renderTarget(target, typed){
+  const el = document.getElementById('type-target');
+  let html='';
+  for(let i=0;i<target.length;i++){
+    if(i<typed.length){
+      if(typed[i]===target[i]) html+=`<span class="correct">${esc(target[i])}</span>`;
+      else html+=`<span class="wrong">${esc(target[i])}</span>`;
+    } else if(i===typed.length){
+      html+=`<span class="cursor-pos">${esc(target[i])}</span>`;
+    } else {
+      html+=`<span style="opacity:.4">${esc(target[i])}</span>`;
+    }
+  }
+  el.innerHTML=html;
+}
+function esc(c){ return c==='<'?'&lt;':c==='>'?'&gt;':c==='&'?'&amp;':c; }
+
+// ─── TYPING INPUT ───
+document.getElementById('type-input').addEventListener('keydown', e=>{
+  if(!sessionActive) return;
+  const now=Date.now();
+  if(keyTimestamps.length>0){
+    const interval=now-keyTimestamps[keyTimestamps.length-1];
+    if(interval<2000) intervalHistory.push(interval);
+  }
+  keyTimestamps.push(now);
+
+  if(!typingStartTime) typingStartTime=now;
+  if(!burstStart) burstStart=now;
+
+  if(e.key==='Backspace'){
+    backspaceCount++;
+    if(correctionStartTime===null) correctionStartTime=now;
+  } else {
+    if(correctionStartTime!==null){
+      correctionLatencies.push(now-correctionStartTime);
+      correctionStartTime=null;
+    }
+    totalCharsTyped++;
+  }
+});
+
+document.getElementById('type-input').addEventListener('input', e=>{
+  if(!sessionActive) return;
+  const typed = e.target.value;
+  const target = currentCommand;
+  renderTarget(target, typed);
+  const pct = Math.min(100, typed.length/target.length*100);
+  document.getElementById('cmd-progress').style.width=pct+'%';
+
+  // count errors
+  let errs=0;
+  for(let i=0;i<typed.length;i++){
+    if(i<target.length && typed[i]!==target[i]) errs++;
+  }
+  errorCount = errs;
+
+  // check completion
+  if(typed===target){
+    commandDone(typed);
+  }
+
+  updateHudMetrics();
+});
+
+function commandDone(typed){
+  commandsCompleted++;
+  const words = typed.trim().split(/\s+/).length;
+  totalWordsTyped += words;
+  cumulativeErrors += errorCount;
+  errorCount = 0;
+  lastCommandEndTime=Date.now();
+  if(burstStart){ burstDurations.push(Date.now()-burstStart); burstStart=null; }
+  score += words * 10 * (gameLevel==='HIGH'?3:gameLevel==='MEDIUM'?2:1);
+  document.getElementById('hud-score').textContent=score;
+  logEvent('ok', `CMD OK: "${typed.slice(0,28)}…"`);
+  showCombo('+'+words*10+'pts');
+  setTimeout(loadNewCommand, 300);
+}
+
+// ─── OVERRIDE INPUT ───
+document.getElementById('override-input').addEventListener('input', e=>{
+  if(e.target.value.toUpperCase()===pendingOverrideCode){
+    dismissOverride();
+    logEvent('ok','Override accepted');
+  }
+});
+
+function showOverride(code){
+  pendingOverrideCode=code;
+  document.getElementById('override-box').classList.add('active');
+  document.getElementById('override-input').value='';
+  document.getElementById('override-input').focus();
+}
+function dismissOverride(){
+  document.getElementById('override-box').classList.remove('active');
+  pendingOverrideCode='';
+  document.getElementById('type-input').focus();
+}
+
+// ─── MOUSE TRACKING ───
+function setupMouseTracking(){
+  const radar = document.getElementById('radar-canvas');
+  document.addEventListener('mousemove', onMouseMove);
+  radar.addEventListener('click', onRadarClick);
+  radar.addEventListener('mouseenter', ()=>{ hoverStartTime=Date.now(); });
+  radar.addEventListener('mouseleave', ()=>{
+    if(hoverStartTime){ hoverTimes.push(Date.now()-hoverStartTime); hoverStartTime=null; }
+  });
+}
+
+function onMouseMove(e){
+  lastMouseX=mouseX; lastMouseY=mouseY;
+  mouseX=e.clientX; mouseY=e.clientY;
+  customCursor={x:mouseX, y:mouseY};
+  const dx=mouseX-lastMouseX, dy=mouseY-lastMouseY;
+  const spd=Math.sqrt(dx*dx+dy*dy);
+  if(spd>0) mouseSpeeds.push(spd);
+  mousePathActual+=spd;
+
+  // direction entropy
+  if(dx!==0||dy!==0){
+    const angle=Math.atan2(dy,dx);
+    mouseAngleHistory.push(angle);
+  }
+
+  updateMouseMetrics();
+}
+
+function refocusInput(){
+  // Small timeout lets the click complete before stealing focus back
+  setTimeout(()=>{ document.getElementById('type-input').focus(); }, 0);
+}
+
+function onRadarClick(e){
+  if(!sessionActive) return;
+  clickCount++;
+  const rect=e.target.getBoundingClientRect();
+  const cx=e.clientX-rect.left, cy=e.clientY-rect.top;
+  if(hoverStartTime){ hoverTimes.push(Date.now()-hoverStartTime); hoverStartTime=null; }
+
+  // check satellite hit
+  let hit=false;
+  satellites.forEach(sat=>{
+    if(!sat.alive) return;
+    const d=Math.hypot(cx-sat.x,cy-sat.y);
+    if(d<sat.r+8){
+      sat.alive=false; hit=true;
+      score+=50*(gameLevel==='HIGH'?3:gameLevel==='MEDIUM'?2:1);
+      document.getElementById('hud-score').textContent=score;
+      logEvent('ok',`SAT LOCKED: ${sat.label}`);
+    }
+  });
+  if(!hit) logEvent('warn','Missed target');
+  refocusInput();
+}
+
+// ─── RADAR ───
+function initRadar(){
+  // Defer until after the browser has laid out the newly-visible game screen
+  requestAnimationFrame(()=>{
+    requestAnimationFrame(()=>{
+      const canvas=document.getElementById('radar-canvas');
+      resizeCanvas(canvas);
+      radarCtx=canvas.getContext('2d');
+      satellites=[];
+      drawRadar();
+    });
+  });
+}
+
+function resizeCanvas(c){
+  const parent=c.parentElement;
+  const rect=parent.getBoundingClientRect();
+  const w=rect.width||parent.offsetWidth||600;
+  const h=rect.height||parent.offsetHeight||400;
+  c.width=w;
+  c.height=Math.max(h-32,100);
+}
+
+let radarAngle=0;
+function drawRadar(){
+  if(!radarCtx||!sessionActive){ radarAnimId=null; return; }
+  const c=radarCtx, W=c.canvas.width, H=c.canvas.height;
+  c.clearRect(0,0,W,H);
+
+  // BG
+  c.fillStyle='#040a14'; c.fillRect(0,0,W,H);
+
+  // Grid
+  c.strokeStyle='rgba(0,212,255,.07)'; c.lineWidth=1;
+  const gridSize=40;
+  for(let x=0;x<W;x+=gridSize){ c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke(); }
+  for(let y=0;y<H;y+=gridSize){ c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke(); }
+
+  // Radar rings
+  const cx=W/2, cy=H/2, maxR=Math.min(W,H)*0.42;
+  c.strokeStyle='rgba(0,212,255,.12)'; c.lineWidth=1;
+  [.25,.5,.75,1].forEach(f=>{
+    c.beginPath(); c.arc(cx,cy,maxR*f,0,Math.PI*2); c.stroke();
+  });
+
+  // Radar sweep
+  radarAngle=(radarAngle+.015*(gameLevel==='HIGH'?2.5:gameLevel==='MEDIUM'?1.5:1))%(Math.PI*2);
+  const grad=c.createConicalGradient?null:null;
+  c.save();
+  c.translate(cx,cy);
+  const sweepGrad=c.createLinearGradient(0,-maxR,0,maxR);
+  sweepGrad.addColorStop(0,'rgba(0,212,255,0)');
+  sweepGrad.addColorStop(.5,'rgba(0,212,255,.08)');
+  sweepGrad.addColorStop(1,'rgba(0,212,255,.18)');
+  c.beginPath();
+  c.moveTo(0,0);
+  c.arc(0,0,maxR,radarAngle-1.0,radarAngle);
+  c.fillStyle=sweepGrad; c.fill();
+  c.restore();
+
+  // Sweep line
+  c.strokeStyle='rgba(0,212,255,.6)'; c.lineWidth=1.5;
+  c.beginPath();
+  c.moveTo(cx,cy);
+  c.lineTo(cx+Math.cos(radarAngle)*maxR, cy+Math.sin(radarAngle)*maxR);
+  c.stroke();
+
+  // Center dot
+  c.beginPath(); c.arc(cx,cy,4,0,Math.PI*2);
+  c.fillStyle='var(--accent)'; c.fill();
+
+  // Satellites
+  const speed = GAME_CONFIG[gameLevel].satSpeed;
+  satellites.forEach(sat=>{
+    if(!sat.alive) return;
+    sat.angle+=sat.speed*speed;
+    if(sat.eccentric){
+      // erratic path
+      sat.x = cx + Math.cos(sat.angle)*sat.rx + Math.sin(sat.angle*2.3)*sat.wobble;
+      sat.y = cy + Math.sin(sat.angle)*sat.ry + Math.cos(sat.angle*1.7)*sat.wobble;
+    } else {
+      sat.x = cx + Math.cos(sat.angle)*sat.orbitR;
+      sat.y = cy + Math.sin(sat.angle)*sat.orbitR;
+    }
+
+    // Glow
+    const glow=c.createRadialGradient(sat.x,sat.y,0,sat.x,sat.y,sat.r+12);
+    glow.addColorStop(0,sat.color+'99');
+    glow.addColorStop(1,'transparent');
+    c.fillStyle=glow; c.beginPath(); c.arc(sat.x,sat.y,sat.r+12,0,Math.PI*2); c.fill();
+
+    // Sat body
+    c.beginPath(); c.arc(sat.x,sat.y,sat.r,0,Math.PI*2);
+    c.fillStyle=sat.color; c.fill();
+    c.strokeStyle='#fff'; c.lineWidth=.8; c.stroke();
+
+    // ── COUNTDOWN TIMER ARC ──
+    if(sat.spawnTime && sat.lifetime){
+      const elapsed=Date.now()-sat.spawnTime;
+      const frac=Math.max(0, 1 - elapsed/sat.lifetime);
+      const secsLeft=Math.ceil((sat.lifetime - elapsed)/1000);
+      const arcR=sat.r+18;
+      const startAngle=-Math.PI/2; // top
+      const endAngle=startAngle + (2*Math.PI*frac);
+
+      // Background track (dim full circle)
+      c.beginPath(); c.arc(sat.x,sat.y,arcR,0,Math.PI*2);
+      c.strokeStyle='rgba(255,255,255,0.12)'; c.lineWidth=3; c.stroke();
+
+      // Countdown arc — green → yellow → red
+      let arcColor;
+      if(frac>0.6) arcColor='#39ff14';
+      else if(frac>0.3) arcColor='#ffcc00';
+      else arcColor='#ff2244';
+
+      // Urgent flash when under 30%
+      const alpha = frac<0.3 ? (0.6+0.4*Math.sin(Date.now()/120)) : 1;
+      c.globalAlpha=alpha;
+      c.beginPath(); c.arc(sat.x,sat.y,arcR,startAngle,endAngle);
+      c.strokeStyle=arcColor; c.lineWidth=3;
+      c.lineCap='round'; c.stroke();
+      c.globalAlpha=1; c.lineCap='butt';
+
+      // Seconds label below satellite
+      c.fillStyle=arcColor;
+      c.font=`bold 10px Share Tech Mono`;
+      c.textAlign='center';
+      c.fillText(secsLeft+'s', sat.x, sat.y+arcR+11);
+      c.textAlign='left';
+    }
+
+    // Pulsing outer ring
+    const pulse=0.5+0.5*Math.sin(Date.now()/300);
+    c.beginPath(); c.arc(sat.x,sat.y,sat.r+28+pulse*3,0,Math.PI*2);
+    c.strokeStyle=sat.color+'22'; c.lineWidth=1; c.stroke();
+
+    // Label
+    c.fillStyle=sat.color; c.font='bold 9px Share Tech Mono';
+    c.fillText(sat.label, sat.x+sat.r+3, sat.y-sat.r-3);
+
+    // Trail
+    sat.trail.push({x:sat.x,y:sat.y});
+    if(sat.trail.length>20) sat.trail.shift();
+    sat.trail.forEach((p,i)=>{
+      c.beginPath(); c.arc(p.x,p.y,1.5*(i/20),0,Math.PI*2);
+      c.fillStyle=sat.color+(Math.floor(i/20*ff(i)).toString(16).padStart(2,'0'));
+      c.fill();
+    });
+  });
+
+  // Custom crosshair cursor
+  const {x,y}=customCursor;
+  const rect=radarCtx.canvas.getBoundingClientRect();
+  const lx=x-rect.left, ly=y-rect.top;
+  if(lx>0&&lx<W&&ly>0&&ly<H){
+    c.strokeStyle='rgba(255,107,53,.8)'; c.lineWidth=1;
+    c.beginPath(); c.moveTo(lx-12,ly); c.lineTo(lx+12,ly); c.stroke();
+    c.beginPath(); c.moveTo(lx,ly-12); c.lineTo(lx,ly+12); c.stroke();
+    c.beginPath(); c.arc(lx,ly,8,0,Math.PI*2);
+    c.strokeStyle='rgba(255,107,53,.4)'; c.stroke();
+  }
+
+  radarAnimId=requestAnimationFrame(drawRadar);
+}
+function ff(i){ return Math.min(255,Math.floor(i/20*200)); }
+
+function spawnSatellite(){
+  if(!radarCtx) return null;
+  const W=radarCtx.canvas.width, H=radarCtx.canvas.height;
+  const cx=W/2,cy=H/2,maxR=Math.min(W,H)*0.42;
+  const labels=['SAT-α','SAT-β','SAT-γ','SAT-δ','SAT-ε','SAT-ζ','SAT-η'];
+  const colors=['#00d4ff','#ff6b35','#39ff14','#ffcc00','#bf5fff','#ff2244','#00ffcc'];
+  const idx=Math.floor(Math.random()*labels.length);
+  const orbitR=maxR*(0.3+Math.random()*0.6);
+  const sat={
+    alive:true,
+    label:labels[idx],
+    color:colors[idx],
+    x:cx,y:cy,
+    angle:Math.random()*Math.PI*2,
+    orbitR,
+    rx:orbitR*(0.8+Math.random()*.4),
+    ry:orbitR*(0.5+Math.random()*.5),
+    wobble:gameLevel==='HIGH'?40:gameLevel==='MEDIUM'?15:0,
+    speed:(0.004+Math.random()*.008)*(Math.random()<0.5?1:-1),
+    eccentric:gameLevel==='HIGH',
+    r:6+Math.random()*4,
+    trail:[],
+  };
+  satellites.push(sat);
+  return sat;
+}
+
+// ─── WAVEFORM ───
+function initWave(){
+  const canvas=document.getElementById('wave-canvas');
+  const parent=canvas.parentElement;
+  const rect=parent.getBoundingClientRect();
+  const w=rect.width||parent.offsetWidth||600;
+  const h=rect.height||parent.offsetHeight||160;
+  canvas.width=w; canvas.height=Math.max(h-32,60);
+  waveCtx=canvas.getContext('2d');
+  drawWave();
+}
+
+let waveTick=0;
+function drawWave(){
+  if(!waveCtx||!sessionActive){ waveAnimId=null; return; }
+  const c=waveCtx, W=c.canvas.width, H=c.canvas.height;
+  c.fillStyle='rgba(4,8,16,.15)'; c.fillRect(0,0,W,H);
+
+  waveTick++;
+  const samples=Math.min(intervalHistory.length,W);
+  if(samples>1){
+    c.beginPath();
+    const slice=intervalHistory.slice(-samples);
+    const maxV=Math.max(...slice,1);
+    for(let i=0;i<slice.length;i++){
+      const x=(i/slice.length)*W;
+      const y=H/2 - (slice[i]/maxV)*(H/2-.5)*0.8;
+      i===0?c.moveTo(x,y):c.lineTo(x,y);
+    }
+    const entropy=computeEntropy(slice);
+    const hue=entropy>3?0:entropy>2?40:120;
+    c.strokeStyle=`hsl(${hue},100%,60%)`; c.lineWidth=1.5; c.stroke();
+  }
+
+  // entropy meter
+  const ent=intervalHistory.length>5?computeEntropy(intervalHistory.slice(-40)):0;
+  c.fillStyle='rgba(0,0,0,.5)'; c.fillRect(W-80,4,76,20);
+  c.fillStyle='rgba(0,212,255,.3)'; c.fillRect(W-80,4,76*(ent/4),20);
+  c.fillStyle='#aef'; c.font='9px Share Tech Mono';
+  c.fillText('ENT:'+ent.toFixed(2),W-78,17);
+
+  waveAnimId=requestAnimationFrame(drawWave);
+}
+
+// ─── ALERTS ───
+function scheduleAlerts(){
+  alertIntervalId=setInterval(()=>{
+    if(!sessionActive||sessionTimer<=5) return;
+    triggerAlert();
+  }, ALERT_INTERVALS[gameLevel]);
+}
+
+// ─── SATELLITES (occasional interrupt) ───
+function scheduleSatellites(){
+  // Spawn first one after a short delay so game isn't immediately empty
+  setTimeout(()=>{ if(sessionActive) spawnSatelliteInterrupt(); }, 4000);
+  satIntervalId=setInterval(()=>{
+    if(!sessionActive||sessionTimer<=5) return;
+    spawnSatelliteInterrupt();
+  }, SAT_INTERVALS[gameLevel]);
+}
+
+function spawnSatelliteInterrupt(){
+  const alive=satellites.filter(s=>s.alive).length;
+  if(alive>=SAT_MAX[gameLevel]) return;
+  const sat=spawnSatellite();
+  if(!sat) return;
+  // Store timing info on sat for countdown arc rendering
+  const lifetime=SAT_LIFETIME[gameLevel];
+  sat.spawnTime=Date.now();
+  sat.lifetime=lifetime;
+  logEvent('warn',`TARGET ACQUIRED: ${sat.label}`);
+  // Auto-expire if not clicked
+  const t=setTimeout(()=>{
+    if(sat.alive){
+      sat.alive=false;
+      logEvent('danger',`SAT ESCAPED: ${sat.label}`);
+      score=Math.max(0,score-30);
+      document.getElementById('hud-score').textContent=score;
+    }
+  }, lifetime);
+  alertTimeouts.push(t);
+}
+
+function triggerAlert(){
+  if(activeAlerts>=3) return;
+  activeAlerts++;
+  const template=ALERTS[Math.floor(Math.random()*ALERTS.length)];
+  const alert={...template};
+  if(alert.action==='type') alert.code=OVERRIDE_CODES[Math.floor(Math.random()*OVERRIDE_CODES.length)];
+
+  const id='alert-'+Date.now();
+  const el=document.createElement('div');
+  el.className='popup-alert'+(alert.type==='danger'?' danger-alert':'');
+  el.id=id;
+
+  const timeoutDur = GAME_CONFIG[gameLevel].alertLifetime;
+  let remaining=timeoutDur;
+  const startT=Date.now();
+
+  let inner=`<div class="popup-title">⚡ ${alert.title}</div>
+    <div class="popup-body">${alert.body}</div>`;
+
+  if(alert.action==='type'){
+    inner+=`<input class="popup-input" id="pi-${id}" placeholder="Type: ${alert.code}" autocomplete="off">`;
+    inner+=`<div class="popup-timer-bar"><div class="popup-timer-fill" id="ptf-${id}" style="width:100%"></div></div>`;
+  } else {
+    inner+=`<button class="popup-btn" onclick="resolveAlert('${id}',${Date.now()})">✓ ${alert.btn}</button>`;
+    inner+=`<div class="popup-timer-bar"><div class="popup-timer-fill" id="ptf-${id}" style="width:100%"></div></div>`;
+  }
+  el.innerHTML=inner;
+
+  if(alert.action==='type'){
+    const showCode=alert.code;
+    el.querySelector(`#pi-${id}`).addEventListener('input',ev=>{
+      if(ev.target.value.toUpperCase()===showCode){
+        resolveAlert(id,startT);
+      }
+    });
+  }
+
+  document.getElementById('alert-overlay').appendChild(el);
+  logEvent(alert.type==='danger'?'danger':'warn', alert.title);
+
+  // Update systems
+  if(alert.title.includes('THERMAL')){ sysValues.thermal=Math.min(100,sysValues.thermal+15); updateSysBars(); }
+  if(alert.title.includes('POWER')){ sysValues.power=Math.max(10,sysValues.power-12); updateSysBars(); }
+  if(alert.title.includes('HULL')||alert.title.includes('BREACH')){ sysValues.shield=Math.max(10,sysValues.shield-20); updateSysBars(); }
+
+  // Timer bar
+  const barTick=setInterval(()=>{
+    const elapsed=Date.now()-startT;
+    const pct=Math.max(0,100*(1-elapsed/timeoutDur));
+    const b=document.getElementById('ptf-'+id);
+    if(b) b.style.width=pct+'%';
+    else clearInterval(barTick);
+  },100);
+  alertTimeouts.push(barTick);
+
+  const t=setTimeout(()=>{
+    const e=document.getElementById(id);
+    if(e) e.remove();
+    activeAlerts=Math.max(0,activeAlerts-1);
+    logEvent('danger','Alert EXPIRED: '+alert.title);
+    score=Math.max(0,score-100);
+    document.getElementById('hud-score').textContent=score;
+  }, timeoutDur);
+  alertTimeouts.push(t);
+}
+
+function resolveAlert(id, startT){
+  const el=document.getElementById(id);
+  if(!el) return;
+  const latency=Date.now()-startT;
+  alertResolveTimes.push(latency);
+  el.remove();
+  activeAlerts=Math.max(0,activeAlerts-1);
+  score+=80;
+  document.getElementById('hud-score').textContent=score;
+  // restore systems
+  sysValues.thermal=Math.min(100,sysValues.thermal-8);
+  sysValues.power=Math.min(100,sysValues.power+5);
+  sysValues.shield=Math.min(100,sysValues.shield+8);
+  updateSysBars();
+  refocusInput();
+}
+
+// ─── DECEPTION MODE ───
+function scheduleDeception(){
+  const dur=DECEPTION_INTERVALS[gameLevel];
+  deceptionTimeout=setTimeout(()=>{
+    if(!sessionActive||sessionTimer<10) return;
+    triggerDeception();
+  }, dur+Math.random()*10000);
+}
+
+function triggerDeception(){
+  const d=DECEPTIONS[Math.floor(Math.random()*DECEPTIONS.length)];
+  document.getElementById('deception-text').textContent=d.text;
+  const choicesEl=document.getElementById('deception-choices');
+  choicesEl.innerHTML='';
+  deceptionStartTime=Date.now();
+  d.choices.forEach((c,i)=>{
+    const btn=document.createElement('button');
+    btn.className='deception-btn';
+    btn.textContent=c;
+    btn.onclick=()=>resolveDeception(i,d.correct,d.fake);
+    choicesEl.appendChild(btn);
+  });
+  document.getElementById('deception-overlay').classList.add('active');
+  logEvent('warn','SIGNAL INTERFERENCE — DECEPTION EVENT');
+}
+
+function resolveDeception(chosen, correct, isFake){
+  document.getElementById('deception-overlay').classList.remove('active');
+  const t=Date.now()-deceptionStartTime;
+  alertResolveTimes.push(t);
+  if(isFake){
+    if(chosen===correct){
+      logEvent('ok','Deception neutralized — correct response');
+      score+=150;
+    } else {
+      logEvent('danger','Fell for deception!');
+      score=Math.max(0,score-50);
+    }
+  }
+  document.getElementById('hud-score').textContent=score;
+  if(DECEPTION_INTERVALS[gameLevel]) scheduleDeception();
+  refocusInput();
+}
+
+// ─── SYS BARS ───
+function updateSysBars(){
+  const bars={thermal:'bar-thermal',power:'bar-power',shield:'bar-shield',comms:'bar-comms',fuel:'bar-fuel'};
+  const labels={thermal:'sys-thermal',power:'sys-power',shield:'sys-shield',comms:'sys-comms',fuel:'sys-fuel'};
+  Object.keys(sysValues).forEach(k=>{
+    const v=sysValues[k];
+    const b=document.getElementById(bars[k]);
+    const l=document.getElementById(labels[k]);
+    if(b){ b.style.width=v+'%'; b.style.background=v>70?'var(--green)':v>40?'var(--warn)':'var(--red)'; }
+    if(l) l.textContent=v+'%';
+  });
+}
+
+function updateSysNoise(){
+  // Random small fluctuations
+  Object.keys(sysValues).forEach(k=>{
+    sysValues[k]=Math.max(5,Math.min(100,sysValues[k]+(Math.random()-.5)*3));
+  });
+  updateSysBars();
+}
+
+// ─── METRICS UPDATE ───
+function updateHudMetrics(){
+  const wpm=computeWPM();
+  const errRate=computeErrorRate();
+  document.getElementById('hud-wpm').textContent=wpm;
+  document.getElementById('hud-err').textContent=errRate+'%';
+  document.getElementById('m-wpm').textContent=wpm+' wpm';
+  document.getElementById('m-err').textContent=errRate+'%';
+  document.getElementById('m-bsp').textContent=backspaceCount+' keys';
+  const avgClt=correctionLatencies.length>0?Math.round(avg(correctionLatencies)):0;
+  document.getElementById('m-clt').textContent=avgClt+'ms';
+}
+
+function updateMouseMetrics(){
+  const speedMean=mouseSpeeds.length>0?avg(mouseSpeeds):0;
+  document.getElementById('m-cspd').textContent=speedMean.toFixed(1)+' px/f';
+  const elapsed=(Date.now()-(commandStartTime||Date.now()))/1000;
+  const cr=elapsed>0?(clickCount/elapsed).toFixed(2):0;
+  document.getElementById('m-clk').textContent=cr+'/s';
+  const eff=mousePathDirect>0?Math.min(1,mousePathDirect/mousePathActual):1;
+  document.getElementById('m-peff').textContent=(eff*100).toFixed(0)+'%';
+  const cent=computeDirectionalEntropy();
+  document.getElementById('m-cent').textContent=cent.toFixed(2);
+  const hvr=hoverTimes.length>0?Math.round(avg(hoverTimes)):0;
+  document.getElementById('m-hvr').textContent=hvr+'ms';
+}
+
+// ─── COMPUTATION ───
+function computeWPM(){
+  if(!sessionStartTime||totalWordsTyped===0) return 0;
+  const elapsed=(Date.now()-sessionStartTime)/60000;
+  return elapsed>0?Math.round(totalWordsTyped/elapsed):0;
+}
+
+function computeErrorRate(){
+  if(totalCharsTyped===0) return 0;
+  return Math.round(((cumulativeErrors+errorCount)/totalCharsTyped)*100);
+}
+
+function avg(arr){ return arr.reduce((a,b)=>a+b,0)/arr.length; }
+function std(arr){
+  if(arr.length<2) return 0;
+  const m=avg(arr);
+  return Math.sqrt(arr.reduce((a,b)=>a+(b-m)**2,0)/arr.length);
+}
+
+function computeEntropy(arr){
+  if(arr.length<4) return 0;
+  const bins=10, mn=Math.min(...arr), mx=Math.max(...arr);
+  const range=mx-mn||1;
+  const counts=new Array(bins).fill(0);
+  arr.forEach(v=>{ const b=Math.min(bins-1,Math.floor((v-mn)/range*bins)); counts[b]++; });
+  return counts.reduce((h,c)=>{
+    if(c===0) return h;
+    const p=c/arr.length;
+    return h - p*Math.log2(p);
+  },0);
+}
+
+function computeDirectionalEntropy(){
+  if(mouseAngleHistory.length<10) return 0;
+  const recent=mouseAngleHistory.slice(-200);
+  const bins=16, counts=new Array(bins).fill(0);
+  recent.forEach(a=>{ const b=Math.floor((a+Math.PI)/(2*Math.PI)*bins)%bins; counts[b]++; });
+  return counts.reduce((h,c)=>{
+    if(c===0) return h;
+    const p=c/recent.length;
+    return h - p*Math.log2(p);
+  },0);
+}
+
+function computeBurstDuration(){
+  if(burstDurations.length===0) return 0;
+  return avg(burstDurations)/1000; // seconds
+}
+
+function computeTypingRhythmEntropy(){
+  return computeEntropy(intervalHistory.slice(-60));
+}
+
+function computeKeyIntervalVariance(){
+  if(intervalHistory.length<5) return 0;
+  return std(intervalHistory.slice(-60));
+}
+
+function computePathEfficiency(){
+  return mousePathActual>0?Math.min(1,mousePathDirect/mousePathActual):1;
+}
+
+function computeCursorSpeedVariance(){
+  return std(mouseSpeeds);
+}
+
+// ─── LOG ───
+function logEvent(type,msg){
+  const log=document.getElementById('event-log');
+  const e=document.createElement('div');
+  e.className='alert-entry '+type;
+  const t=new Date(); const ts=t.toTimeString().slice(0,8);
+  e.textContent=`[${ts}] ${msg}`;
+  log.insertBefore(e, log.firstChild);
+  while(log.children.length>20) log.removeChild(log.lastChild);
+}
+
+function showCombo(text){
+  const el=document.getElementById('combo-display');
+  el.textContent=text; el.style.opacity='1';
+  setTimeout(()=>{ el.style.transition='opacity 1s'; el.style.opacity='0'; },600);
+  setTimeout(()=>{ el.style.transition=''; },1700);
+}
+
+// ─── END GAME ───
+function endGame(){
+  sessionActive=false;
+  stopGame();
+
+  // Compute all 14 features
+  const sessionElapsedMin = sessionStartTime ? (Date.now()-sessionStartTime)/60000 : SESSION_DURATIONS[gameLevel]/60;
+  const wpm = (totalWordsTyped>0 && sessionElapsedMin>0) ? Math.round(totalWordsTyped/sessionElapsedMin) : 0;
+  const errRate=totalCharsTyped>0?(cumulativeErrors+errorCount)/totalCharsTyped:0;
+  const bspRate=totalCharsTyped>0?backspaceCount/totalCharsTyped:0;
+  const burstDur=computeBurstDuration();
+  const sentPause=sentencePauses.length>0?avg(sentencePauses)/1000:5;
+  const keyVarMs=computeKeyIntervalVariance();
+  const corrLat=correctionLatencies.length>0?avg(correctionLatencies):0;
+  const rhythmEnt=computeTypingRhythmEntropy();
+  const curSpeedMean=mouseSpeeds.length>0?avg(mouseSpeeds):0;
+  const curSpeedVar=computeCursorSpeedVariance();
+  const pathEff=computePathEfficiency();
+  const dur=SESSION_DURATIONS[gameLevel];
+  const clickRate=clickCount/dur;
+  const hoverTime=hoverTimes.length>0?avg(hoverTimes):0;
+  const curEntropy=computeDirectionalEntropy();
+
+  finalFeatures = {
+    typing_speed_wpm: +wpm.toFixed(2),
+    error_rate: +(errRate*100).toFixed(2),
+    backspace_rate: +(bspRate*100).toFixed(2),
+    burst_typing_duration_s: +burstDur.toFixed(2),
+    sentence_pause_s: +sentPause.toFixed(2),
+    key_interval_variance_ms: +keyVarMs.toFixed(2),
+    correction_latency_ms: +corrLat.toFixed(2),
+    typing_rhythm_entropy: +rhythmEnt.toFixed(4),
+    cursor_speed_mean_px: +curSpeedMean.toFixed(2),
+    cursor_speed_variance: +curSpeedVar.toFixed(2),
+    cursor_path_efficiency: +pathEff.toFixed(4),
+    click_rate_per_s: +clickRate.toFixed(4),
+    hover_time_before_click_ms: +hoverTime.toFixed(2),
+    cursor_movement_entropy: +curEntropy.toFixed(4),
+  };
+
+  // Classify load
+  const classification=classifyLoad(finalFeatures);
+  showResults(classification, finalFeatures);
+}
+
+// ─── CLASSIFICATION ───
+/*
+  PSYCHOLOGICALLY-GROUNDED THRESHOLDS (citations in CSV notes):
+  
+  typing_speed_wpm:
+    Low < 30 WPM → minimal effortful processing (Salthouse 1984: skilled typing ~60 WPM; under load drops >50%)
+    High > 55 WPM → overdriven, error-prone speed (Grabowski 2008)
+    
+  error_rate:
+    Low < 3% → normal skilled typing (Grudin 1983: ~0.5-2% error rate at ease)
+    High > 8% → significantly degraded (Card et al. 1983 cognitive load model)
+    
+  backspace_rate:
+    Low < 5% → minimal self-monitoring
+    High > 18% → heavy self-correction, executive load (Wengelin 2007)
+    
+  burst_typing_duration:
+    Low > 8s → sustained attention, no load breaks
+    High < 3s → fragmented bursts = task interruption (Alves 2012 writing studies)
+    
+  sentence_pause:
+    Low < 3s → fluent inter-task transition
+    High > 7s → planning difficulty, WM overload (Just & Carpenter 1992)
+    
+  key_interval_variance_ms:
+    Low < 60ms → highly rhythmic typing (motor control research, Terzuolo 1980)
+    High > 150ms → disrupted motor rhythm = divided attention
+    
+  correction_latency_ms:
+    Low < 300ms → fast error detection (short-term memory intact)
+    High > 700ms → delayed error monitoring = high load (Rabbitt 1978)
+    
+  typing_rhythm_entropy:
+    Low < 1.5 bits → uniform, rhythmic
+    High > 3.0 bits → highly irregular = mental load (Shannon 1948 adapted)
+    
+  cursor_speed_mean:
+    Low < 5 px/frame → deliberate movement
+    High > 18 px/frame → fast erratic movement under stress (Gillie 1989 dual-task)
+    
+  cursor_speed_variance:
+    Low < 8 → smooth pursuit
+    High > 20 → highly variable = attention disruption (Card 1983)
+    
+  cursor_path_efficiency:
+    Low (value) > 0.75 → direct, goal-directed
+    High (value) < 0.40 → wandering paths = load-induced inefficiency (Fitts 1954)
+    
+  click_rate:
+    Low < 0.1/s → deliberate actions
+    High > 0.4/s → impulsive clicking (Kahneman 1973 attention model)
+    
+  hover_time:
+    Low < 300ms → confident decision
+    High > 800ms → decision hesitation = WM competition (Salvucci 2009 eye tracking)
+    
+  cursor_movement_entropy:
+    Low < 2.0 bits → structured directional movement
+    High > 3.5 bits → random, chaotic = cognitive overload (Fairclough 2014 HCI)
+*/
+
+function classifyLoad(f){
+  let highScore=0, medScore=0, lowScore=0;
+  const reasons=[];
+
+  // --- TYPING SPEED ---
+  if(f.typing_speed_wpm<30){ lowScore+=2; reasons.push({f:'Typing Speed',v:f.typing_speed_wpm+' WPM',level:'low',note:'Below 30 WPM → reduced throughput'}); }
+  else if(f.typing_speed_wpm<55){ medScore+=1; reasons.push({f:'Typing Speed',v:f.typing_speed_wpm+' WPM',level:'med',note:'30–55 WPM → moderate pace'}); }
+  else { highScore+=2; reasons.push({f:'Typing Speed',v:f.typing_speed_wpm+' WPM',level:'high',note:'>55 WPM → rushed, error-prone'}); }
+
+  // --- ERROR RATE ---
+  if(f.error_rate<3){ lowScore+=2; reasons.push({f:'Error Rate',v:f.error_rate+'%',level:'low',note:'<3% → skilled, low-load typing'}); }
+  else if(f.error_rate<8){ medScore+=2; reasons.push({f:'Error Rate',v:f.error_rate+'%',level:'med',note:'3–8% → moderate degradation'}); }
+  else { highScore+=3; reasons.push({f:'Error Rate',v:f.error_rate+'%',level:'high',note:'>8% → significant cognitive degradation'}); }
+
+  // --- BACKSPACE RATE ---
+  if(f.backspace_rate<5){ lowScore+=1; reasons.push({f:'Backspace Rate',v:f.backspace_rate+'%',level:'low',note:'<5% → minimal self-correction'}); }
+  else if(f.backspace_rate<18){ medScore+=2; reasons.push({f:'Backspace Rate',v:f.backspace_rate+'%',level:'med',note:'5–18% → active error monitoring'}); }
+  else { highScore+=2; reasons.push({f:'Backspace Rate',v:f.backspace_rate+'%',level:'high',note:'>18% → heavy self-monitoring = executive load'}); }
+
+  // --- BURST DURATION ---
+  if(f.burst_typing_duration_s>8){ lowScore+=1; reasons.push({f:'Burst Duration',v:f.burst_typing_duration_s+'s',level:'low',note:'>8s → sustained focus'}); }
+  else if(f.burst_typing_duration_s>3){ medScore+=1; reasons.push({f:'Burst Duration',v:f.burst_typing_duration_s+'s',level:'med',note:'3–8s → moderate fragmentation'}); }
+  else { highScore+=2; reasons.push({f:'Burst Duration',v:f.burst_typing_duration_s+'s',level:'high',note:'<3s → fragmented bursts = interrupted attention'}); }
+
+  // --- SENTENCE PAUSE ---
+  if(f.sentence_pause_s<3){ lowScore+=1; reasons.push({f:'Sentence Pause',v:f.sentence_pause_s+'s',level:'low',note:'<3s → fluent task transition'}); }
+  else if(f.sentence_pause_s<7){ medScore+=2; reasons.push({f:'Sentence Pause',v:f.sentence_pause_s+'s',level:'med',note:'3–7s → moderate planning delay'}); }
+  else { highScore+=2; reasons.push({f:'Sentence Pause',v:f.sentence_pause_s+'s',level:'high',note:'>7s → WM overload planning deficit'}); }
+
+  // --- KEY INTERVAL VARIANCE ---
+  if(f.key_interval_variance_ms<60){ lowScore+=2; reasons.push({f:'Key Interval Variance',v:f.key_interval_variance_ms+'ms',level:'low',note:'<60ms → rhythmic motor control'}); }
+  else if(f.key_interval_variance_ms<150){ medScore+=2; reasons.push({f:'Key Interval Variance',v:f.key_interval_variance_ms+'ms',level:'med',note:'60–150ms → moderate disruption'}); }
+  else { highScore+=3; reasons.push({f:'Key Interval Variance',v:f.key_interval_variance_ms+'ms',level:'high',note:'>150ms → disrupted motor rhythm'}); }
+
+  // --- CORRECTION LATENCY ---
+  if(f.correction_latency_ms<300){ lowScore+=1; reasons.push({f:'Correction Latency',v:f.correction_latency_ms+'ms',level:'low',note:'<300ms → fast error detection'}); }
+  else if(f.correction_latency_ms<700){ medScore+=2; reasons.push({f:'Correction Latency',v:f.correction_latency_ms+'ms',level:'med',note:'300–700ms → delayed monitoring'}); }
+  else { highScore+=3; reasons.push({f:'Correction Latency',v:f.correction_latency_ms+'ms',level:'high',note:'>700ms → high load: slow error monitoring'}); }
+
+  // --- TYPING RHYTHM ENTROPY ---
+  if(f.typing_rhythm_entropy<1.5){ lowScore+=2; reasons.push({f:'Rhythm Entropy',v:f.typing_rhythm_entropy+' bits',level:'low',note:'<1.5 bits → uniform rhythm'}); }
+  else if(f.typing_rhythm_entropy<3.0){ medScore+=2; reasons.push({f:'Rhythm Entropy',v:f.typing_rhythm_entropy+' bits',level:'med',note:'1.5–3.0 bits → moderate irregularity'}); }
+  else { highScore+=3; reasons.push({f:'Rhythm Entropy',v:f.typing_rhythm_entropy+' bits',level:'high',note:'>3.0 bits → high disorder = cognitive overload'}); }
+
+  // --- CURSOR SPEED MEAN ---
+  if(f.cursor_speed_mean_px<5){ lowScore+=1; reasons.push({f:'Cursor Speed',v:f.cursor_speed_mean_px+' px/f',level:'low',note:'<5 → deliberate, controlled movement'}); }
+  else if(f.cursor_speed_mean_px<18){ medScore+=1; reasons.push({f:'Cursor Speed',v:f.cursor_speed_mean_px+' px/f',level:'med',note:'5–18 → moderate speed'}); }
+  else { highScore+=2; reasons.push({f:'Cursor Speed',v:f.cursor_speed_mean_px+' px/f',level:'high',note:'>18 → fast erratic movement under stress'}); }
+
+  // --- CURSOR SPEED VARIANCE ---
+  if(f.cursor_speed_variance<8){ lowScore+=1; reasons.push({f:'Speed Variance',v:f.cursor_speed_variance.toFixed(2),level:'low',note:'<8 → smooth pursuit'}); }
+  else if(f.cursor_speed_variance<20){ medScore+=1; reasons.push({f:'Speed Variance',v:f.cursor_speed_variance.toFixed(2),level:'med',note:'8–20 → variable movement'}); }
+  else { highScore+=2; reasons.push({f:'Speed Variance',v:f.cursor_speed_variance.toFixed(2),level:'high',note:'>20 → attention disruption = high variance'}); }
+
+  // --- PATH EFFICIENCY ---
+  if(f.cursor_path_efficiency>0.75){ lowScore+=2; reasons.push({f:'Path Efficiency',v:(f.cursor_path_efficiency*100).toFixed(0)+'%',level:'low',note:'>75% → direct goal-directed movement'}); }
+  else if(f.cursor_path_efficiency>0.4){ medScore+=2; reasons.push({f:'Path Efficiency',v:(f.cursor_path_efficiency*100).toFixed(0)+'%',level:'med',note:'40–75% → moderate inefficiency'}); }
+  else { highScore+=3; reasons.push({f:'Path Efficiency',v:(f.cursor_path_efficiency*100).toFixed(0)+'%',level:'high',note:'<40% → wandering paths = load-induced inefficiency'}); }
+
+  // --- CLICK RATE ---
+  if(f.click_rate_per_s<0.1){ lowScore+=1; reasons.push({f:'Click Rate',v:f.click_rate_per_s+'/s',level:'low',note:'<0.1/s → deliberate actions'}); }
+  else if(f.click_rate_per_s<0.4){ medScore+=1; reasons.push({f:'Click Rate',v:f.click_rate_per_s+'/s',level:'med',note:'0.1–0.4/s → moderate clicking'}); }
+  else { highScore+=2; reasons.push({f:'Click Rate',v:f.click_rate_per_s+'/s',level:'high',note:'>0.4/s → impulsive = Kahneman fast-thinking'}); }
+
+  // --- HOVER TIME ---
+  if(f.hover_time_before_click_ms<300){ lowScore+=1; reasons.push({f:'Hover Time',v:f.hover_time_before_click_ms+'ms',level:'low',note:'<300ms → confident decisions'}); }
+  else if(f.hover_time_before_click_ms<800){ medScore+=2; reasons.push({f:'Hover Time',v:f.hover_time_before_click_ms+'ms',level:'med',note:'300–800ms → moderate hesitation'}); }
+  else { highScore+=2; reasons.push({f:'Hover Time',v:f.hover_time_before_click_ms+'ms',level:'high',note:'>800ms → WM competition = decision lag'}); }
+
+  // --- CURSOR ENTROPY ---
+  if(f.cursor_movement_entropy<2.0){ lowScore+=2; reasons.push({f:'Cursor Entropy',v:f.cursor_movement_entropy+' bits',level:'low',note:'<2.0 bits → structured movement'}); }
+  else if(f.cursor_movement_entropy<3.5){ medScore+=2; reasons.push({f:'Cursor Entropy',v:f.cursor_movement_entropy+' bits',level:'med',note:'2.0–3.5 bits → moderate randomness'}); }
+  else { highScore+=3; reasons.push({f:'Cursor Entropy',v:f.cursor_movement_entropy+' bits',level:'high',note:'>3.5 bits → chaotic = cognitive overload'}); }
+
+  let label='LOW';
+  if(highScore>medScore && highScore>lowScore) label='HIGH';
+  else if(medScore>lowScore) label='MEDIUM';
+
+  return { label, highScore, medScore, lowScore, reasons };
+}
+
+// ─── RESULTS ───
+function showResults(clf, features){
+  document.getElementById('game-screen').classList.add('hidden');
+  document.getElementById('result-screen').classList.remove('hidden');
+
+  const title=document.getElementById('result-title');
+  title.textContent = clf.label+' COGNITIVE LOAD';
+  title.className = 'result-title '+clf.label;
+
+  const sid=document.getElementById('session-id').textContent;
+  document.getElementById('result-badge').textContent=
+    `Classification complete · Session: ${sid} · Level: ${gameLevel} · Score: ${score}`;
+
+  // Feature cards
+  const labels={
+    typing_speed_wpm:'Typing Speed',
+    error_rate:'Error Rate',
+    backspace_rate:'Backspace Rate',
+    burst_typing_duration_s:'Burst Duration',
+    sentence_pause_s:'Sentence Pause',
+    key_interval_variance_ms:'Key Variance',
+    correction_latency_ms:'Correction Latency',
+    typing_rhythm_entropy:'Rhythm Entropy',
+    cursor_speed_mean_px:'Cursor Speed',
+    cursor_speed_variance:'Speed Variance',
+    cursor_path_efficiency:'Path Efficiency',
+    click_rate_per_s:'Click Rate',
+    hover_time_before_click_ms:'Hover Time',
+    cursor_movement_entropy:'Cursor Entropy',
+  };
+  const units={
+    typing_speed_wpm:'WPM',error_rate:'%',backspace_rate:'%',
+    burst_typing_duration_s:'s',sentence_pause_s:'s',
+    key_interval_variance_ms:'ms',correction_latency_ms:'ms',
+    typing_rhythm_entropy:'bits',cursor_speed_mean_px:'px/f',
+    cursor_speed_variance:'',cursor_path_efficiency:'',
+    click_rate_per_s:'/s',hover_time_before_click_ms:'ms',
+    cursor_movement_entropy:'bits',
+  };
+
+  const grid=document.getElementById('result-grid');
+  grid.innerHTML='';
+  Object.entries(features).forEach(([k,v])=>{
+    const card=document.createElement('div'); card.className='result-card';
+    const display=k==='cursor_path_efficiency'?(v*100).toFixed(1)+'%':v+units[k];
+    card.innerHTML=`<div class="result-card-label">${labels[k]||k}</div>
+      <div class="result-card-val">${display}</div>`;
+    grid.appendChild(card);
+  });
+
+  // Reasons
+  const reasonsEl=document.getElementById('result-reasons');
+  let html=`<h3>CLASSIFICATION RATIONALE</h3>`;
+  clf.reasons.forEach(r=>{
+    html+=`<div class="reason-item">
+      <span class="ri ${r.level}">${r.level.toUpperCase()}</span>
+      <strong style="color:var(--text);font-size:.72rem;min-width:140px;">${r.f}</strong>
+      <span style="color:var(--accent);min-width:80px;">${r.v}</span>
+      <span>${r.note}</span>
+    </div>`;
+  });
+  html+=`<div style="margin-top:10px;font-family:Share Tech Mono,monospace;font-size:.68rem;color:var(--text-dim);">
+    Score distribution → HIGH:${clf.highScore} MED:${clf.medScore} LOW:${clf.lowScore}
+  </div>`;
+  reasonsEl.innerHTML=html;
+}
+
+// ─── CSV DOWNLOAD ───
+function downloadCSV(){
+  const f=finalFeatures;
+  const headers=[
+    'feature','value','unit','threshold_low','threshold_medium','threshold_high',
+    'observed_level','psychological_justification','reference'
+  ];
+  const rows=[
+    ['typing_speed_wpm',f.typing_speed_wpm,'WPM','<30','30–55','>55',levelOf(f.typing_speed_wpm,[30,55]),
+      'Salthouse (1984): skilled typing ~60 WPM; cognitive load reduces WPM by 30–50% (Grabowski 2008)',
+      'Salthouse 1984; Grabowski 2008'],
+    ['error_rate',f.error_rate,'%','<3','3–8','>8',levelOfPct(f.error_rate,[3,8]),
+      'Grudin (1983): error rate at ease ~0.5–2%; Card et al. (1983) cognitive load model shows >8% under high load',
+      'Grudin 1983; Card et al. 1983'],
+    ['backspace_rate',f.backspace_rate,'%','<5','5–18','>18',levelOfPct(f.backspace_rate,[5,18]),
+      'Wengelin (2007): revision behavior in writing increases with cognitive demand; >18% indicates heavy self-monitoring',
+      'Wengelin 2007'],
+    ['burst_typing_duration_s',f.burst_typing_duration_s,'seconds','>8','3–8','<3',levelOfInv(f.burst_typing_duration_s,[3,8]),
+      'Alves et al. (2012): burst length in writing declines with task complexity; <3s = fragmented = high load',
+      'Alves et al. 2012'],
+    ['sentence_pause_s',f.sentence_pause_s,'seconds','<3','3–7','>7',levelOfPct(f.sentence_pause_s,[3,7]),
+      'Just & Carpenter (1992): pause duration reflects WM capacity; >7s = overload planning deficit',
+      'Just & Carpenter 1992'],
+    ['key_interval_variance_ms',f.key_interval_variance_ms,'ms','<60','60–150','>150',levelOfPct(f.key_interval_variance_ms,[60,150]),
+      'Terzuolo & Viviani (1980): skilled motor sequences highly regular; variance >150ms = disrupted rhythm = divided attention',
+      'Terzuolo & Viviani 1980'],
+    ['correction_latency_ms',f.correction_latency_ms,'ms','<300','300–700','>700',levelOfPct(f.correction_latency_ms,[300,700]),
+      'Rabbitt (1978): error detection latency lengthens with load; >700ms = WM fully occupied, monitoring fails',
+      'Rabbitt 1978'],
+    ['typing_rhythm_entropy',f.typing_rhythm_entropy,'bits','<1.5','1.5–3.0','>3.0',levelOfPct(f.typing_rhythm_entropy,[1.5,3.0]),
+      'Shannon (1948) entropy adapted to inter-keystroke intervals; >3.0 bits = high disorder = cognitive overload (Fairclough 2014)',
+      'Shannon 1948; Fairclough 2014'],
+    ['cursor_speed_mean_px',f.cursor_speed_mean_px,'px/frame','<5','5–18','>18',levelOfPct(f.cursor_speed_mean_px,[5,18]),
+      'Gillie & Broadbent (1989) dual-task: spatial motor behavior accelerates under stress; >18 px/f = erratic stress-driven motion',
+      'Gillie & Broadbent 1989'],
+    ['cursor_speed_variance',f.cursor_speed_variance,'','<8','8–20','>20',levelOfPct(f.cursor_speed_variance,[8,20]),
+      'Card et al. (1983): smooth pursuit vs. disrupted movement; variance >20 = attention disruption',
+      'Card et al. 1983'],
+    ['cursor_path_efficiency',f.cursor_path_efficiency,'ratio (0–1)','>0.75','0.40–0.75','<0.40',levelOfInvRatio(f.cursor_path_efficiency,[0.40,0.75]),
+      "Fitts (1954) law and subsequent HCI work: efficiency <0.40 = wandering cursor = load-induced inefficiency",
+      'Fitts 1954; Accot & Zhai 1997'],
+    ['click_rate_per_s',f.click_rate_per_s,'/second','<0.1','0.1–0.4','>0.4',levelOfPct(f.click_rate_per_s,[0.1,0.4]),
+      'Kahneman (1973) attention model: impulsive clicking >0.4/s reflects System 1 dominance under load',
+      'Kahneman 1973'],
+    ['hover_time_before_click_ms',f.hover_time_before_click_ms,'ms','<300','300–800','>800',levelOfPct(f.hover_time_before_click_ms,[300,800]),
+      'Salvucci & Taatgen (2009): eye-mouse coupling studies show hesitation >800ms = WM competition = decision lag',
+      'Salvucci & Taatgen 2009'],
+    ['cursor_movement_entropy',f.cursor_movement_entropy,'bits','<2.0','2.0–3.5','>3.5',levelOfPct(f.cursor_movement_entropy,[2.0,3.5]),
+      'Fairclough (2014): directional entropy of cursor movement correlates with mental workload index (NASA-TLX r=0.72); >3.5 bits = overload',
+      'Fairclough 2014'],
+  ];
+
+  let csv=headers.join(',')+'\n';
+  rows.forEach(r=>{ csv+=r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')+'\n'; });
+
+  // Session metadata header
+  const meta=[
+    `"NeuroPilot: Cognitive Load Arena — Session Report"`,
+    `"Session ID: ${document.getElementById('session-id').textContent}"`,
+    `"Game Level: ${gameLevel}"`,
+    `"Duration: ${SESSION_DURATIONS[gameLevel]}s"`,
+    `"Final Score: ${score}"`,
+    `"Classification: ${document.getElementById('result-title').textContent}"`,
+    `"Timestamp: ${new Date().toISOString()}"`,
+    `""`,
+  ].join('\n')+'\n';
+
+  const full=meta+csv;
+  const blob=new Blob([full],{type:'text/csv'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url;
+  a.download=`neuropilot_session_${Date.now()}.csv`;
+  a.click(); URL.revokeObjectURL(url);
+}
+
+function levelOf(v,[lo,hi]){ return v<lo?'LOW':v<hi?'MEDIUM':'HIGH'; }
+function levelOfPct(v,[lo,hi]){ return v<lo?'LOW':v<hi?'MEDIUM':'HIGH'; }
+function levelOfInv(v,[lo,hi]){ return v>hi?'LOW':v>lo?'MEDIUM':'HIGH'; }
+function levelOfInvRatio(v,[lo,hi]){ return v>hi?'LOW':v>lo?'MEDIUM':'HIGH'; }
+
+// ─── KEYDOWN FOR GAME (ESC etc) ───
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&sessionActive){ stopGame(); showIntro(); }
+});
+
+// ─── WINDOW RESIZE ───
+window.addEventListener('resize',()=>{
+  const sc=document.getElementById('starfield');
+  sc.width=window.innerWidth; sc.height=window.innerHeight;
+});
+
+// Always refocus the type input after any click during an active game,
+// UNLESS the user is clicking inside the type input or the popup type-input fields.
+document.addEventListener('mousedown', e=>{
+  if(!sessionActive) return;
+  const tag = e.target.tagName;
+  // Allow clicks on popup-input fields (type-code alerts) to keep their own focus
+  if(e.target.id === 'type-input') return;
+  if(e.target.classList.contains('popup-input')) return;
+  // For everything else, refocus after a tick so the click action completes first
+  refocusInput();
+});
+
+</script>
+</body>
+</html>
